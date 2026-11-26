@@ -1,0 +1,25 @@
+
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Shuttle Employ - Debug",
+            "type": "go",
+            "request": "launch",
+            "mode": "debug",
+            "program": "${workspaceFolder}/main.go",
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "APP_ENV": "development",
+                "LOG_LEVEL": "debug",
+                "PORT": "5000",
+                "VEHICLES_FILE": "data/vehicles.json",
+                "STATE_FILE": "data/state.json",
+                "INTERVAL_SECONDS": "10"
+            },
+            "args": [],
+            "console": "integratedTerminal",
+            "showLog": true
+        }
+    ]
+}
