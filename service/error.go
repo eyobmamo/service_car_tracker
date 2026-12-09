@@ -7,4 +7,5 @@ import "errors"
 var (
 	ErrUnauthorized    = errors.New("unauthorized")
 	ErrInvalidLocation = errors.New("invalid location")
+	ErrGroupNotFound   = errors.New("Telegram group not found")
 )

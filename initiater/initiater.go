@@ -18,13 +18,17 @@ import (
 	"go.uber.org/zap"
 
 	"ST/handler"
+	trackerport "ST/interface/service/location"
 	"ST/persistance"
 	"ST/platform"
+	loggeradapter "ST/platform/logger"
+	"ST/platform/telegram"
 	"ST/service"
 )
 
 type config struct {
 	BotToken     string
+	DatabaseURL  string
 	Port         string
 	VehiclesFile string
 	StateFile    string
@@ -34,18 +38,23 @@ type config struct {
 }
 
 func LoadConfig() (config, error) {
-	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+	env, err := godotenv.Read(".env")
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return config{}, fmt.Errorf("read .env: %w", err)
 	}
 	get := func(key, def string) string {
 		if value := os.Getenv(key); value != "" {
 			return value
 		}
+		if value := env[key]; value != "" {
+			return value
+		}
 		return def
 	}
 
 	cfg := config{
-		BotToken:     os.Getenv("BOT_TOKEN"),
+		BotToken:     get("BOT_TOKEN", ""),
+		DatabaseURL:  get("DATABASE_URL", ""),
 		Port:         get("PORT", "5000"),
 		VehiclesFile: get("VEHICLES_FILE", "data/vehicles.json"),
 		StateFile:    get("STATE_FILE", "data/state.json"),
@@ -57,7 +66,7 @@ func LoadConfig() (config, error) {
 	if cfg.BotToken == "" {
 		return cfg, errors.New("BOT_TOKEN is required")
 	}
-	if s := os.Getenv("INTERVAL_SECONDS"); s != "" {
+	if s := get("INTERVAL_SECONDS", ""); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil || n < 1 {
 			return cfg, fmt.Errorf("INTERVAL_SECONDS must be a positive number, got %q", s)
@@ -72,28 +81,82 @@ func Run() error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-
 	log, err := platform.NewLogger(cfg.Env, cfg.LogLevel)
 	if err != nil {
 		return fmt.Errorf("logger: %w", err)
 	}
 	defer func() { _ = log.Sync() }()
 
-	vehicles, err := persistance.LoadVehicles(cfg.VehiclesFile)
-	if err != nil {
-		return fmt.Errorf("vehicles: %w", err)
-	}
+	// vehicles, err := persistance.LoadVehicles(cfg.VehiclesFile)
+	// if err != nil {
+	// 	return fmt.Errorf("vehicles: %w", err)
+	// }
 	state, err := persistance.NewStateStore(cfg.StateFile)
 	if err != nil {
 		return fmt.Errorf("state: %w", err)
 	}
+	telegramClient := telegram.NewTelegram(cfg.BotToken, log)
 
-	telegram := platform.NewTelegram(cfg.BotToken, log)
-	tracker := service.NewTracker(vehicles, state, telegram, cfg.Interval, log)
+	var tracker trackerport.LocationTracker = service.NewTracker(
+		state,
+		telegramClient,
+		cfg.Interval,
+		log,
+	)
+
+	locationHandler := handler.New(tracker, log)
+	handlers := HandlerLayer{}
+
+	if cfg.DatabaseURL != "" {
+		dbCtx, cancel := context.WithTimeout(
+			context.Background(),
+			10*time.Second,
+		)
+
+		persistence, err := InitPersistanceLayerWithURL(
+			dbCtx,
+			cfg.DatabaseURL,
+		)
+		cancel()
+
+		if err != nil {
+			return fmt.Errorf("postgres persistence: %w", err)
+		}
+		defer persistence.Close()
+
+		// Telegram platform adapter.
+		// It only handles Telegram Bot API operations.
+		locationSender, err := telegram.NewTelegramLocationSender(telegramClient)
+		if err != nil {
+			return fmt.Errorf("Telegram location sender: %w", err)
+		}
+
+		// Service layer receives the interface implementation.
+		services := InitServiceLayer(
+			persistence,
+			locationSender,
+		)
+
+		handlers = InitHandlerLayer(
+			services,
+			loggeradapter.New(log, loggeradapter.Options{}),
+		)
+
+		log.Info(
+			"owner and vehicle routes enabled",
+			zap.String("routes", "/owners, /vehicles"),
+		)
+	} else {
+		log.Warn(
+			"owner and vehicle routes disabled",
+			zap.String("reason", "DATABASE_URL is not set"),
+		)
+	}
+	httpHandler := InitRouter(handlers, locationHandler)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           handler.New(tracker, log).Routes(),
+		Handler:           httpHandler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -106,7 +169,7 @@ func Run() error {
 	go func() { errCh <- srv.ListenAndServe() }()
 	log.Info("server started",
 		zap.String("addr", srv.Addr),
-		zap.Int("vehicles", vehicles.Len()),
+
 		zap.Duration("interval", cfg.Interval))
 
 	select {

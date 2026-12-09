@@ -1,0 +1,282 @@
+{
+  "info": {
+    "name": "Shuttle Employ API",
+    "description": "API requests for location tracking, owners, vehicles, and Telegram groups. Default server: http://localhost:5000. Owner and vehicle routes require DATABASE_URL and applied migrations. Telegram group routes are defined in the code but are not currently mounted by the active router, so they will return 404 until registered. Owner create/update/status/delete handlers also require user_id in request context; the current router does not inject that context.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "vehicleToken", "value": "REPLACE_WITH_VEHICLE_TOKEN" },
+    { "key": "busId", "value": "REPLACE_WITH_BUS_ID" },
+    { "key": "vehicleId", "value": "REPLACE_WITH_VEHICLE_ID" },
+    { "key": "ownerId", "value": "REPLACE_WITH_OWNER_ID" },
+    { "key": "telegramChatId", "value": "-1001234567890" }
+  ],
+  "item": [
+    {
+      "name": "Location",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/healthz", "host": ["{{baseUrl}}"], "path": ["healthz"] }
+          }
+        },
+        {
+          "name": "Driver page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/", "host": ["{{baseUrl}}"], "path": [""] }
+          }
+        },
+        {
+          "name": "Submit vehicle location",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{vehicleToken}}\",\n  \"bus_id\": \"{{busId}}\",\n  \"lat\": 9.03,\n  \"lon\": 38.74,\n  \"plate_number\": \"AA-12345\",\n  \"vehicle_model\": \"Shuttle\",\n  \"driver_name\": \"Driver Name\",\n  \"route_name\": \"Airport\",\n  \"heading\": 90,\n  \"speed_kmh\": 35,\n  \"status\": \"moving\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/location", "host": ["{{baseUrl}}"], "path": ["api", "location"] },
+            "description": "Required: token, lat, and lon (or lng). Optional: bus_id, plate_number, vehicle_model, driver_name, route_name, heading, speed_kmh, status, last_updated. Status can be moving, stopped, or ended."
+          }
+        },
+        {
+          "name": "Get latest vehicle location",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/location?bus={{busId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "location"],
+              "query": [{ "key": "bus", "value": "{{busId}}" }]
+            },
+            "description": "Reads the latest in-memory location. Submit a location first; bus must match the bus_id sent in that request."
+          }
+        },
+        {
+          "name": "Live map page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/map?bus={{busId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["map"],
+              "query": [{ "key": "bus", "value": "{{busId}}" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Owners (requires DATABASE_URL)",
+      "description": "Create, update, status update, and delete require user_id in request context. No user-context middleware is currently registered in the active router.",
+      "item": [
+        {
+          "name": "List owners",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/owners?page=1&per_page=10&search=",
+              "host": ["{{baseUrl}}"],
+              "path": ["owners"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "10" },
+                { "key": "search", "value": "" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create owner",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Transport\",\n  \"phone\": \"+251911000000\",\n  \"email\": \"owner@example.com\",\n  \"address\": \"Addis Ababa\",\n  \"contact_person_name\": \"Contact Person\",\n  \"contact_person_phone\": \"+251922000000\",\n  \"contact_person_email\": \"contact@example.com\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/owners", "host": ["{{baseUrl}}"], "path": ["owners"] }
+          }
+        },
+        {
+          "name": "Get owner",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/owners/{{ownerId}}", "host": ["{{baseUrl}}"], "path": ["owners", "{{ownerId}}"] }
+          }
+        },
+        {
+          "name": "Update owner",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Example Transport Updated\",\n  \"phone\": \"+251911000000\",\n  \"email\": \"owner@example.com\",\n  \"address\": \"Addis Ababa\",\n  \"contact_person_name\": \"Contact Person\",\n  \"contact_person_phone\": \"+251922000000\",\n  \"contact_person_email\": \"contact@example.com\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/owners/{{ownerId}}", "host": ["{{baseUrl}}"], "path": ["owners", "{{ownerId}}"] }
+          }
+        },
+        {
+          "name": "Update owner status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_enabled\": true,\n  \"is_banned\": false,\n  \"is_active\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/owners/{{ownerId}}/status", "host": ["{{baseUrl}}"], "path": ["owners", "{{ownerId}}", "status"] }
+          }
+        },
+        {
+          "name": "Delete owner",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/owners/{{ownerId}}", "host": ["{{baseUrl}}"], "path": ["owners", "{{ownerId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vehicles (requires DATABASE_URL)",
+      "item": [
+        {
+          "name": "List vehicles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/vehicles?page=1&per_page=10&search=",
+              "host": ["{{baseUrl}}"],
+              "path": ["vehicles"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "per_page", "value": "10" },
+                { "key": "search", "value": "" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Register vehicle",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicle_plate\": \"AA-12345\",\n  \"name\": \"Airport Shuttle 1\",\n  \"owner_id\": \"{{ownerId}}\",\n  \"gps_device_id\": \"gps-device-001\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/vehicles", "host": ["{{baseUrl}}"], "path": ["vehicles"] }
+          }
+        },
+        {
+          "name": "Get vehicle",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/vehicles/{{vehicleId}}", "host": ["{{baseUrl}}"], "path": ["vehicles", "{{vehicleId}}"] }
+          }
+        },
+        {
+          "name": "Update vehicle",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicle_plate\": \"AA-12345\",\n  \"name\": \"Airport Shuttle 1 Updated\",\n  \"owner_id\": \"{{ownerId}}\",\n  \"gps_device_id\": \"gps-device-001\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/vehicles/{{vehicleId}}", "host": ["{{baseUrl}}"], "path": ["vehicles", "{{vehicleId}}"] }
+          }
+        },
+        {
+          "name": "Update vehicle status",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_enabled\": true\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/vehicles/{{vehicleId}}/status", "host": ["{{baseUrl}}"], "path": ["vehicles", "{{vehicleId}}", "status"] }
+          }
+        },
+        {
+          "name": "Delete vehicle",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/vehicles/{{vehicleId}}", "host": ["{{baseUrl}}"], "path": ["vehicles", "{{vehicleId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Telegram groups (currently not mounted)",
+      "description": "These URLs and payloads match the Telegram group handler, but InitRouter currently does not register that handler. Requests return 404 until the Telegram routes are mounted.",
+      "item": [
+        {
+          "name": "Register vehicle Telegram group",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"chat_id\": -1001234567890,\n  \"group_name\": \"Airport Shuttle Updates\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/vehicles/{{vehicleId}}/telegram/group", "host": ["{{baseUrl}}"], "path": ["vehicles", "{{vehicleId}}", "telegram", "group"] }
+          }
+        },
+        {
+          "name": "Get vehicle Telegram group",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/vehicles/{{vehicleId}}/telegram/group", "host": ["{{baseUrl}}"], "path": ["vehicles", "{{vehicleId}}", "telegram", "group"] }
+          }
+        },
+        {
+          "name": "Remove vehicle Telegram group",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/vehicles/{{vehicleId}}/telegram/group", "host": ["{{baseUrl}}"], "path": ["vehicles", "{{vehicleId}}", "telegram", "group"] }
+          }
+        },
+        {
+          "name": "Send vehicle location to Telegram",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": 9.03,\n  \"longitude\": 38.74,\n  \"message\": \"Airport Shuttle 1 is on the way\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/vehicles/{{vehicleId}}/telegram/location", "host": ["{{baseUrl}}"], "path": ["vehicles", "{{vehicleId}}", "telegram", "location"] }
+          }
+        }
+      ]
+    }
+  ]
+}

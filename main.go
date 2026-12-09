@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"ST/initiater"
+	initiater "ST/initiater"
 )
 
 func main() {

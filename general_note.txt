@@ -1,0 +1,39 @@
+
+                 vichel  vicle 
+    --> ownere_id
+    --> plate number
+    --> device_id
+
+                         vicle with telegram group group link
+        i need reachear how an i manage modle realated to telegram 
+        and how telegram group work with tg miniapp
+    
+    small onwer  managmen  and contract and detali info what 
+
+
+
+    -->    // start imolimeint form user 
+
+         nwhat is use jsut simplie admin contorl and user manage his own vicle like assign bus with telegram ,
+         addmin jsut contrl like creat ,enable ,disable ,band likethis acriviy
+
+         owner have phone,email,address,name , contact person ditali ,status ,is active ,regitered at ,enabled,is_deleted
+        
+        now like i have regirst user 
+
+       //get users  make easy for  search and  query param 
+
+    // 
+        ,update () sll invlufrf likr rnsnlr ,fidsnlr likr this,
+
+        the the flow is like user register ,vicle register under it ,then  after createring the group the vicle data  have to publish to a telgram group.
+
+    
+
+
+
+
+
+
+
+

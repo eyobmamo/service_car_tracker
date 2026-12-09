@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#f5f7fa">
+  <title>Shuttle Live Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f5f7fa;
+      --surface: #fff;
+      --text: #17212b;
+      --muted: #75808a;
+      --accent: #1687ff;
+      --shadow: 0 8px 28px rgba(0, 0, 0, .17);
+    }
+    * { box-sizing: border-box; }
+    html, body, #map { width: 100%; height: 100%; margin: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--page); color: var(--text); }
+    #map { position: fixed; inset: 0; z-index: 0; }
+    .status-pill {
+      position: fixed; z-index: 500; top: max(14px, env(safe-area-inset-top)); left: 50%;
+      transform: translateX(-50%); display: flex; align-items: center; gap: 9px;
+      max-width: calc(100vw - 28px); padding: 10px 15px; border-radius: 999px;
+      background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+      white-space: nowrap; font-size: 13px; font-weight: 700;
+    }
+    #updated { color: var(--muted); font-size: 11px; font-weight: 500; }
+    .recenter {
+      position: fixed; z-index: 500; right: 16px; bottom: calc(188px + env(safe-area-inset-bottom));
+      border: 0; border-radius: 999px; padding: 12px 16px; background: var(--surface);
+      color: var(--text); box-shadow: var(--shadow); font: inherit; font-size: 13px; font-weight: 700;
+    }
+    .vehicle-card {
+      position: fixed; z-index: 500; left: 12px; right: 12px;
+      bottom: max(12px, env(safe-area-inset-bottom)); padding: 17px 18px 15px;
+      border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+    }
+    .route { margin: 0 0 5px; font-size: 17px; line-height: 1.25; font-weight: 750; }
+    .model { margin: 0; color: var(--muted); font-size: 13px; }
+    .details { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+    .driver { min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .driver strong { color: var(--text); font-size: 13px; }
+    .vehicle-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .plate { padding: 6px 9px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font-size: 11px; font-weight: 800; }
+    .speed { color: var(--text); font-size: 13px; font-weight: 750; }
+    .leaflet-control-attribution { font-size: 9px !important; }
+    .vehicle-marker { width: 48px; height: 48px; display: grid; place-items: center; }
+    .vehicle-marker svg { width: 44px; height: 44px; overflow: visible; filter: drop-shadow(0 2px 3px rgba(0,0,0,.32)); transform-origin: 50% 50%; transition: transform 650ms cubic-bezier(.2,.8,.2,1); }
+    @media (min-width: 700px) {
+      .vehicle-card { left: 22px; right: auto; bottom: 22px; width: min(390px, calc(100vw - 44px)); }
+      .recenter { bottom: 32px; right: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="map" aria-label="Live vehicle map"></div>
+  <div class="status-pill"><span id="state">⚪ Connecting</span><span id="updated">Last updated --</span></div>
+  <button class="recenter" id="recenter" type="button">◎ Recenter on Vehicle</button>
+  <section class="vehicle-card" aria-live="polite">
+    <h1 class="route" id="route">Shuttle route</h1>
+    <p class="model" id="model">Vehicle details loading…</p>
+    <div class="details">
+      <div class="driver">Driver<br><strong id="driver">—</strong></div>
+      <div class="vehicle-meta"><span class="plate" id="plate">—</span><span class="speed" id="speed">— km/h</span></div>
+    </div>
+  </section>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (() => {
+      const telegram = window.Telegram && window.Telegram.WebApp;
+      if (telegram) {
+        telegram.ready();
+        telegram.expand();
+        const theme = telegram.themeParams || {};
+        const root = document.documentElement;
+        if (theme.bg_color) root.style.setProperty("--page", theme.bg_color);
+        if (theme.secondary_bg_color) root.style.setProperty("--surface", theme.secondary_bg_color);
+        if (theme.text_color) root.style.setProperty("--text", theme.text_color);
+        if (theme.hint_color) root.style.setProperty("--muted", theme.hint_color);
+        if (theme.button_color) root.style.setProperty("--accent", theme.button_color);
+        telegram.onEvent("themeChanged", () => {
+          const next = telegram.themeParams || {};
+          if (next.bg_color) root.style.setProperty("--page", next.bg_color);
+          if (next.secondary_bg_color) root.style.setProperty("--surface", next.secondary_bg_color);
+          if (next.text_color) root.style.setProperty("--text", next.text_color);
+          if (next.hint_color) root.style.setProperty("--muted", next.hint_color);
+          if (next.button_color) root.style.setProperty("--accent", next.button_color);
+        });
+      }
+
+      const queryBus = new URLSearchParams(location.search).get("bus");
+      const busID = (telegram && telegram.initDataUnsafe && telegram.initDataUnsafe.start_param)
+        || queryBus || "bus1";
+      const map = L.map("map", { zoomControl: false }).setView([9.0054, 38.7636], 14);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+      }).addTo(map);
+      L.control.zoom({ position: "topright" }).addTo(map);
+
+      const icon = L.divIcon({
+        className: "",
+        html: '<div class="vehicle-marker"><svg id="bus-icon" viewBox="0 0 48 48" aria-hidden="true">' +
+          '<path d="M24 2 29 11H19z" fill="#087cff" stroke="white" stroke-width="1.5"/>' +
+          '<rect x="10" y="12" width="28" height="29" rx="8" fill="#087cff" stroke="white" stroke-width="3"/>' +
+          '<rect x="15" y="17" width="18" height="10" rx="2" fill="white"/>' +
+          '<path d="M17 31h4m6 0h4M16 37h2m12 0h2" stroke="white" stroke-width="2.5" stroke-linecap="round"/>' +
+          '<circle cx="15" cy="30" r="2" fill="#ffc928"/><circle cx="33" cy="30" r="2" fill="#ffc928"/>' +
+          '</svg></div>',
+        iconSize: [48, 48], iconAnchor: [24, 24]
+      });
+      let marker = null;
+      let trail = L.polyline([], { color: "#087cff", weight: 5, opacity: .8, lineCap: "round", lineJoin: "round" }).addTo(map);
+      let lastLocation = null;
+      let lastUpdate = 0;
+      let movementFrame = 0;
+      const stateEl = document.getElementById("state");
+      const updatedEl = document.getElementById("updated");
+
+      function updateAge() {
+        if (!lastUpdate) {
+          updatedEl.textContent = "Last updated --";
+          return;
+        }
+        const age = Math.max(0, Math.floor(Date.now() / 1000 - lastUpdate));
+        updatedEl.textContent = "Last updated " + age + "s ago";
+        const status = lastLocation && lastLocation.status;
+        if (status === "ended") stateEl.textContent = "⚫ Trip Ended";
+        else if (age > 30) stateEl.textContent = "🟠 Weak Signal";
+        else if (status === "stopped") stateEl.textContent = "🟡 Stopped";
+        else stateEl.textContent = "🟢 LIVE • Moving";
+      }
+
+      function animateMarker(destination) {
+        if (!marker) {
+          marker = L.marker(destination, { icon, zIndexOffset: 1000 }).addTo(map);
+          map.setView(destination, Math.max(map.getZoom(), 15), { animate: true });
+          return;
+        }
+        cancelAnimationFrame(movementFrame);
+        const start = marker.getLatLng();
+        const startedAt = performance.now();
+        const duration = 2200;
+        const step = now => {
+          const progress = Math.min(1, (now - startedAt) / duration);
+          const eased = progress * (2 - progress);
+          marker.setLatLng([
+            start.lat + (destination[0] - start.lat) * eased,
+            start.lng + (destination[1] - start.lng) * eased
+          ]);
+          if (progress < 1) movementFrame = requestAnimationFrame(step);
+        };
+        movementFrame = requestAnimationFrame(step);
+      }
+
+      function render(location) {
+        lastLocation = location;
+        lastUpdate = Number(location.last_updated) || 0;
+        const point = [Number(location.lat), Number(location.lng)];
+        if (!Number.isFinite(point[0]) || !Number.isFinite(point[1])) return;
+        animateMarker(point);
+        const points = trail.getLatLngs();
+        if (!points.length || points[points.length - 1].lat !== point[0] || points[points.length - 1].lng !== point[1]) {
+          trail.addLatLng(point);
+        }
+        const busIcon = document.getElementById("bus-icon");
+        if (busIcon) busIcon.style.transform = "rotate(" + (Number(location.heading) || 0) + "deg)";
+        document.getElementById("route").textContent = location.route_name || "Shuttle route";
+        document.getElementById("model").textContent = location.vehicle_model || "Shuttle";
+        document.getElementById("plate").textContent = location.plate_number || "N/A";
+        document.getElementById("driver").textContent = location.driver_name || "Unassigned";
+        const speed = Number(location.speed_kmh);
+        document.getElementById("speed").textContent = (Number.isFinite(speed) ? speed.toFixed(0) : "0") + " km/h";
+        updateAge();
+      }
+
+      async function poll() {
+        try {
+          const response = await fetch("/api/location?bus=" + encodeURIComponent(busID), { cache: "no-store" });
+          if (!response.ok) throw new Error("Location unavailable (" + response.status + ")");
+          const result = await response.json();
+          if (!result.success || !result.data) throw new Error(result.message || "Location unavailable");
+          render(result.data);
+        } catch (error) {
+          if (!lastUpdate) stateEl.textContent = "🟠 Weak Signal";
+          console.warn("Could not load vehicle location:", error);
+        }
+      }
+
+      document.getElementById("recenter").addEventListener("click", () => {
+        if (marker) map.setView(marker.getLatLng(), Math.max(map.getZoom(), 15), { animate: true });
+        else map.setView([9.0054, 38.7636], 14, { animate: true });
+      });
+      poll();
+      setInterval(poll, 3000);
+      setInterval(updateAge, 1000);
+    })();
+  </script>
+</body>
+</html>
