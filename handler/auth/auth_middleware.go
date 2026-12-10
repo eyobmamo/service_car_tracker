@@ -81,7 +81,7 @@ func (a *authMiddleware) AccessControl(allowedRoles []string) func(http.Handler)
 			role, ok := r.Context().Value(constants.ContextKey("user_role")).(string)
 			if !ok || role == "" {
 				a.logger.Warn(r.Context(), "Role missing from context for request", zap.String("path", r.URL.Path))
-				response.SendErrorResponse(w, string(http.StatusUnauthorized), "massage :unauthorized: role missing")
+				response.SendErrorResponse(w, string(http.StatusUnauthorized), map[string]interface{}{"message": "unauthorized: role missing"})
 				return
 			}
 
@@ -89,7 +89,7 @@ func (a *authMiddleware) AccessControl(allowedRoles []string) func(http.Handler)
 
 			if _, allowed := roleSet[strings.ToUpper(role)]; !allowed {
 				a.logger.Warn(r.Context(), "Access denied for role", zap.String("role", role), zap.Any("allowed_roles", allowedRoles))
-				common.SendErrorResponse(w, "access denied: invalid role", http.StatusForbidden, nil)
+				response.SendErrorResponse(w, string(http.StatusForbidden), map[string]interface{}{"message": "access denied: invalid role"})
 				return
 			}
 
@@ -104,7 +104,7 @@ func (a *authMiddleware) AuthenticateToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tokenString := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if tokenString == "" {
-			common.SendErrorResponse(w, "missing access token", http.StatusUnauthorized, nil)
+			response.SendErrorResponse(w, string(http.StatusUnauthorized), map[string]interface{}{"message": "missing access token"})
 			return
 		}
 
@@ -117,13 +117,13 @@ func (a *authMiddleware) AuthenticateToken(next http.Handler) http.Handler {
 
 		if err != nil || !token.Valid {
 			a.logger.Warn(r.Context(), "token invalid", zap.Error(err))
-			common.SendErrorResponse(w, "invalid or expired token", http.StatusUnauthorized, nil)
+			response.SendErrorResponse(w, string(http.StatusUnauthorized), map[string]interface{}{"message": "invalid or expired token"})
 			return
 		}
 
 		claims, ok := token.Claims.(jwt.MapClaims)
 		if !ok {
-			common.SendErrorResponse(w, "invalid token claims", http.StatusUnauthorized, nil)
+			response.SendErrorResponse(w, string(http.StatusUnauthorized), map[string]interface{}{"message": "invalid token claims"})
 			return
 		}
 
@@ -135,34 +135,34 @@ func (a *authMiddleware) AuthenticateToken(next http.Handler) http.Handler {
 
 		// encrypted, ok := claims["data"].(string)
 		// if !ok || encrypted == "" {
-		// 	common.SendErrorResponse(w, "token data missing", http.StatusUnauthorized, nil)
+		// 	response.SendErrorResponse(w, "token data missing", http.StatusUnauthorized, nil)
 		// 	return
 		// }
 
 		// decrypted, err := a.decryptUserData(encrypted)
 		// if err != nil {
 		// 	a.logger.Warn(r.Context(), "decrypt failed", zap.Error(err))
-		// 	common.SendErrorResponse(w, "token decryption failed", http.StatusUnauthorized, nil)
+		// 	response.SendErrorResponse(w, "token decryption failed", http.StatusUnauthorized, nil)
 		// 	return
 		// }
 
 		// var user UserPayload
 		// if err := json.Unmarshal([]byte(decrypted), &user); err != nil {
 		// 	a.logger.Error(r.Context(), "Failed to unmarshal decrypted data", zap.Error(err), zap.String("decrypted", decrypted))
-		// 	common.SendErrorResponse(w, "invalid token user data", http.StatusUnauthorized, nil)
+		// 	response.SendErrorResponse(w, "invalid token user data", http.StatusUnauthorized, nil)
 		// 	return
 		// }
 
 		// Log the extracted user data for debugging
 		a.logger.Info(r.Context(), "Extracted user data", zap.String("user_id", userID), zap.String("user_role", UserRole), zap.String("full_name", FullName), zap.String("email", Email))
 
-		ctx := context.WithValue(r.Context(), constant.ContextKey("user_id"), userID)
-		ctx = context.WithValue(ctx, constant.ContextKey("full_name"), FullName)
-		ctx = context.WithValue(ctx, constant.ContextKey("user_name"), FullName)
+		ctx := context.WithValue(r.Context(), constants.ContextKey("user_id"), userID)
+		ctx = context.WithValue(ctx, constants.ContextKey("full_name"), FullName)
+		ctx = context.WithValue(ctx, constants.ContextKey("user_name"), FullName)
 		// ctx = context.WithValue(ctx, constant.ContextKey("user_type"), user.UserType)
-		ctx = context.WithValue(ctx, constant.ContextKey("phone_number"), PhoneNumber)
-		ctx = context.WithValue(ctx, constant.ContextKey("user_role"), UserRole)
-		ctx = context.WithValue(ctx, constant.ContextKey("email"), Email)
+		ctx = context.WithValue(ctx, constants.ContextKey("phone_number"), PhoneNumber)
+		ctx = context.WithValue(ctx, constants.ContextKey("user_role"), UserRole)
+		ctx = context.WithValue(ctx, constants.ContextKey("email"), Email)
 
 		// ctx = context.WithValue(ctx, constant.ContextKey("organization_id"), user.OrganizationID)
 		r = r.WithContext(ctx)
