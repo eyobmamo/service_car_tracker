@@ -14,6 +14,7 @@ import (
 	telegramHandlerPort "ST/interface/handler/telegram_group_managment"
 	vehicleport "ST/interface/handler/vichel"
 	"ST/platform/logger"
+	middleware "ST/handler/auth"
 )
 
 type HandlerLayer struct {
@@ -30,14 +31,17 @@ func InitHandlerLayer(serviceLayer ServiceLayer, log logger.Logger) HandlerLayer
 	}
 }
 
-func InitRouter(handlers HandlerLayer, location locationport.LocationPortHandler) http.Handler {
+func InitRouter(handlers HandlerLayer, location locationport.LocationPortHandler,cfg config ,logger logger.Logger ) http.Handler {
 	router := chi.NewRouter()
-	routing.InitLocationRoutes(router, location)
+	middleware := middleware.InitAuthMiddleware(cfg.JWTSecretKey,cfg.Key, cfg.Iv,logger)
+
+	routing.InitLocationRoutes(router, location, middleware)
 	if handlers.Owner != nil {
-		routing.InitOwnerRoutes(router, handlers.Owner)
+		routing.InitOwnerRoutes(router, handlers.Owner, middleware)
 	}
+	
 	if handlers.Vehicle != nil {
-		routing.InitVehicleRoutes(router, handlers.Vehicle)
+		routing.InitVehicleRoutes(router, handlers.Vehicle, middleware)
 	}
 	return location.Middleware(router)
 }

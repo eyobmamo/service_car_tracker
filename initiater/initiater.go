@@ -35,6 +35,9 @@ type config struct {
 	Interval     time.Duration
 	Env          string
 	LogLevel     string
+	Key  	  string
+	Iv string
+	JWTSecretKey string
 }
 
 func LoadConfig() (config, error) {
@@ -152,7 +155,7 @@ func Run() error {
 			zap.String("reason", "DATABASE_URL is not set"),
 		)
 	}
-	httpHandler := InitRouter(handlers, locationHandler)
+	httpHandler := InitRouter(handlers, locationHandler,cfg,loggeradapter.New(log, loggeradapter.Options{}))
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
