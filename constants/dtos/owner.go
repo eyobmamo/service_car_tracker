@@ -1,11 +1,9 @@
-
 package owner
 
 import (
+	constants "ST/constants"
 	"strings"
 	"time"
-	constants "ST/constants"
-
 )
 
 type CreateOwnerRequest struct {
@@ -62,31 +60,31 @@ func (r *UpdateOwnerRequest) Validate() error {
 
 type UpdateOwnerStatusRequest struct {
 	IsEnabled *bool `json:"is_enabled"`
-	IsBanned  *bool `json:"is_banned"`
-	IsActive  *bool `json:"is_active"`
+	// IsBanned  *bool `json:"is_banned"`
+	// IsActive  *bool `json:"is_active"`
 }
 
 func (r *UpdateOwnerStatusRequest) Validate() error {
-	if r.IsEnabled == nil &&
-		r.IsBanned == nil &&
-		r.IsActive == nil {
+	if r.IsEnabled == nil {
+		// r.IsBanned == nil &&
+		// r.IsActive == nil {
 		return constants.ErrStatusRequired
 	}
-	 
+
 	return nil
 }
 
 type OwnerListQuery struct {
-	Search   string
-	Status   string
-	IsActive *bool
+	Search    string
+	Status    string
+	IsActive  *bool
 	IsEnabled *bool
-	IsBanned *bool
+	IsBanned  *bool
 
 	Page     int
 	PageSize int
 
-	SortBy  string
+	SortBy    string
 	SortOrder string
 
 	RegisteredFrom *time.Time

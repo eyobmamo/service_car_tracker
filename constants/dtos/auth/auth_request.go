@@ -53,3 +53,10 @@ func (r *UpdateRequest) Validate() error {
 
 	return nil
 }
+
+type RefreshTokenRequest struct {
+	Token string `json:"refresh_token"`
+}
+type LogoutRequest struct {
+	Token string `json:"refresh_token"`
+}

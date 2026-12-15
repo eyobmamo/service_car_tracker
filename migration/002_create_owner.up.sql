@@ -5,4 +5,4 @@ ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
 
 ALTER TABLE owners
 ADD CONSTRAINT chk_owners_role
-CHECK (role IN ('OWNER', 'ADMIN'));
+CHECK (role IN ('OWNER', 'ADMIN', 'USER'));

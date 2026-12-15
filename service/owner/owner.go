@@ -1,16 +1,15 @@
 package owner
 
 import (
-	"context"
-	"errors"
-	"strings"
-	"time"
-
 	"ST/constants"
-	dto "ST/constants/dtos"
 	model "ST/constants/models"
 	persistence "ST/interface/persistance"
 	service_port "ST/interface/service"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
 )
 
 var (
@@ -39,30 +38,31 @@ func NewOwnerService(
 func (s *OwnerService) CreateOwner(
 	ctx context.Context,
 	req *model.Owner,
-	createdBy string,
+	// createdBy string,
 ) (*model.Owner, error) {
 	if req == nil {
 		return nil, errors.New("owner request is required")
 	}
 
-	if strings.TrimSpace(req.UserID) == "" {
-		return nil, ErrOwnerUserIDRequired
-	}
+	// if strings.TrimSpace(req.UserID) == "" {
+	// 	return nil, ErrOwnerUserIDRequired
+	// }
 
-	req.UserID = strings.TrimSpace(req.UserID)
+	// req.UserID = strings.TrimSpace(req.UserID)
 
 	// Prevent duplicate owner registration for the same user.
 	existing, err := s.ownerRepo.GetOwnerByID(
 		ctx,
-		req.UserID,
+		req.ID,
 	)
-	if err == nil && existing != nil {
-		return nil, ErrOwnerAlreadyExists
-	}
+	fmt.Printf("existing owner: %+v, err: %v\n", existing, err)
+	// if err == nil && existing != nil {
+	// 	return nil, ErrOwnerAlreadyExists
+	// }
 
-	if err != nil && !errors.Is(err, ErrOwnerNotFound) {
-		return nil, err
-	}
+	// if err != nil && !errors.Is(err, ErrOwnerNotFound) {
+	// 	return nil, err
+	// }
 
 	now := time.Now()
 
@@ -71,13 +71,14 @@ func (s *OwnerService) CreateOwner(
 	req.IsDeleted = false
 
 	// New owners require admin approval.
-	req.IsEnabled = false
-	req.IsActive = false
-	req.IsBanned = false
+	// req.IsEnabled = false
+	// req.IsActive = false
+	// req.IsBanned = false
 
-	if strings.TrimSpace(req.Status) == "" {
-		req.Status = "PENDING"
-	}
+	// if strings.TrimSpace(req.Status) == "" {
+	// 	req.Status = "PENDING"
+	// }
+	req.Status = true
 
 	created, err := s.ownerRepo.CreateOwner(
 		ctx,
@@ -167,7 +168,7 @@ func (s *OwnerService) UpdateOwner(
 	ctx context.Context,
 	id string,
 	req *model.Owner,
-	updatedBy string,
+	// updatedBy string,
 ) (*model.Owner, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, ErrOwnerIDRequired
@@ -186,7 +187,7 @@ func (s *OwnerService) UpdateOwner(
 	}
 
 	// Prevent changing the linked user account.
-	req.UserID = existing.UserID
+	req.ID = existing.ID
 
 	req.UpdatedAt = time.Now()
 
@@ -206,48 +207,44 @@ func (s *OwnerService) UpdateOwner(
 func (s *OwnerService) UpdateOwnerStatus(
 	ctx context.Context,
 	id string,
-	req dto.UpdateOwnerStatusRequest,
+	status bool,
 	updatedBy string,
 ) (*model.Owner, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, ErrOwnerIDRequired
 	}
 
-	_, err := s.GetOwnerByID(
+	req, err := s.GetOwnerByID(
 		ctx,
 		id,
 	)
+
 	if err != nil {
 		return nil, err
 	}
-
+	if req.ID == "" {
+		return nil, errors.New("user not found")
+	}
 	// A banned owner must not remain enabled.
-	if req.IsBanned != nil && *req.IsBanned {
-		disabled := false
-		req.IsEnabled = &disabled
-	}
 
-	updated, err := s.ownerRepo.UpdateOwnerStatus(
+	err = s.ownerRepo.UpdateOwnerStatus(
 		ctx,
 		id,
-		req,
-		req.IsEnabled,
-		req.IsActive,
-		req.IsBanned,
+		status,
 	)
 
 	if err != nil {
 		return nil, err
 	}
 
-	return updated, nil
+	return nil, nil
 }
 
 // DeleteOwner performs a soft delete.
 func (s *OwnerService) DeleteOwner(
 	ctx context.Context,
 	id string,
-	deletedBy string,
+	// deletedBy string,
 ) error {
 	if strings.TrimSpace(id) == "" {
 		return ErrOwnerIDRequired

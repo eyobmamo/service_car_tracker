@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Shuttle Employ API",
-    "description": "API requests for location tracking, owners, vehicles, and Telegram groups. Default server: http://localhost:5000. Owner and vehicle routes require DATABASE_URL and applied migrations. Telegram group routes are defined in the code but are not currently mounted by the active router, so they will return 404 until registered. Owner create/update/status/delete handlers also require user_id in request context; the current router does not inject that context.",
+    "description": "API requests for authentication, location tracking, owners, vehicles, and Telegram groups. Default server: http://localhost:5000. Owner and vehicle routes require DATABASE_URL and applied migrations. Telegram group routes are defined in the code but are not currently mounted by the active router, so they will return 404 until registered.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -10,9 +10,124 @@
     { "key": "busId", "value": "REPLACE_WITH_BUS_ID" },
     { "key": "vehicleId", "value": "REPLACE_WITH_VEHICLE_ID" },
     { "key": "ownerId", "value": "REPLACE_WITH_OWNER_ID" },
+    { "key": "userId", "value": "REPLACE_WITH_USER_ID" },
+    { "key": "phoneNumber", "value": "+251911000000" },
+    { "key": "password", "value": "REPLACE_WITH_PASSWORD" },
+    { "key": "accessToken", "value": "REPLACE_WITH_ACCESS_TOKEN" },
+    { "key": "refreshToken", "value": "REPLACE_WITH_REFRESH_TOKEN" },
     { "key": "telegramChatId", "value": "-1001234567890" }
   ],
   "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{phoneNumber}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] },
+            "description": "Registers an owner/admin account."
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone_number\": \"{{phoneNumber}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+            "description": "Returns access and refresh tokens plus the authenticated user."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const data = json.data || json;",
+                  "if (data.access_token) pm.collectionVariables.set(\"accessToken\", data.access_token);",
+                  "if (data.refresh_token) pm.collectionVariables.set(\"refreshToken\", data.refresh_token);",
+                  "if (data.user && data.user.id) pm.collectionVariables.set(\"userId\", data.user.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] },
+            "description": "Uses the refresh token to issue a new access token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "const data = json.data || json;",
+                  "if (data.access_token) pm.collectionVariables.set(\"accessToken\", data.access_token);",
+                  "if (data.refresh_token) pm.collectionVariables.set(\"refreshToken\", data.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update account",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"{{userId}}\",\n  \"phone_number\": \"{{phoneNumber}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/update", "host": ["{{baseUrl}}"], "path": ["auth", "update"] },
+            "description": "Requires a valid bearer access token. At least one of phone_number or password must be supplied."
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refreshToken}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] },
+            "description": "Requires a valid bearer access token and the refresh token to revoke."
+          }
+        }
+      ]
+    },
     {
       "name": "Location",
       "item": [

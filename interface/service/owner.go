@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"ST/constants"
-	dto "ST/constants/dtos"
 	model "ST/constants/models"
 )
 
@@ -12,7 +11,7 @@ type OwnerPortService interface {
 	CreateOwner(
 		ctx context.Context,
 		req *model.Owner,
-		createdBy string,
+		// createdBy string,
 	) (*model.Owner, error)
 
 	GetOwnerByID(
@@ -34,19 +33,19 @@ type OwnerPortService interface {
 		ctx context.Context,
 		id string,
 		req *model.Owner,
-		updatedBy string,
+		// updatedBy string,
 	) (*model.Owner, error)
 
 	UpdateOwnerStatus(
 		ctx context.Context,
 		id string,
-		req dto.UpdateOwnerStatusRequest,
+		status bool,
 		updatedBy string,
 	) (*model.Owner, error)
 
 	DeleteOwner(
 		ctx context.Context,
 		id string,
-		deletedBy string,
+		// deletedBy string,
 	) error
 }

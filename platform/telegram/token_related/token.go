@@ -7,15 +7,15 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
-	auth_model "FMTS/internal/constants/model/auth"
-	auth_port "FMTS/internal/constants/interfaces/auth"
+	auth_model "ST/constants/models/auth"
+	auth_port "ST/interface/persistance/auth"
 )
 
 var (
-	ErrInvalidToken       = errors.New("invalid token")
-	ErrInvalidTokenType   = errors.New("invalid token type")
-	ErrInvalidSigningKey  = errors.New("invalid signing key")
-	ErrInvalidUser        = errors.New("invalid user")
+	ErrInvalidToken      = errors.New("invalid token")
+	ErrInvalidTokenType  = errors.New("invalid token type")
+	ErrInvalidSigningKey = errors.New("invalid signing key")
+	ErrInvalidUser       = errors.New("invalid user")
 )
 
 const (
@@ -34,9 +34,8 @@ type TokenProviderConfig struct {
 }
 
 type tokenProvider struct {
-	accessSecret  []byte
-	refreshSecret []byte
-
+	accessSecret    []byte
+	refreshSecret   []byte
 	accessDuration  time.Duration
 	refreshDuration time.Duration
 
@@ -50,49 +49,57 @@ type AuthClaims struct {
 	jwt.RegisteredClaims
 }
 
+type TokenSecret struct {
+	JWTAccessSecret    string
+	JWTRefreshSecret   string
+	JWTAccessDuration  time.Duration
+	JWTRefreshDuration time.Duration
+	JWTIssuer          string
+}
+
 // NewTokenProvider creates a JWT token provider.
 func NewTokenProvider(
-	config TokenProviderConfig,
+	tokenProviderConfig TokenSecret,
 ) (auth_port.TokenProvider, error) {
 
-	if len(config.AccessSecret) < 32 {
+	if len(tokenProviderConfig.JWTAccessSecret) < 32 {
 		return nil, fmt.Errorf(
 			"%w: access secret must contain at least 32 bytes",
 			ErrInvalidSigningKey,
 		)
 	}
 
-	if len(config.RefreshSecret) < 32 {
+	if len(tokenProviderConfig.JWTRefreshSecret) < 32 {
 		return nil, fmt.Errorf(
 			"%w: refresh secret must contain at least 32 bytes",
 			ErrInvalidSigningKey,
 		)
 	}
 
-	if config.AccessTokenDuration <= 0 {
+	if tokenProviderConfig.JWTAccessDuration <= 0 {
 		return nil, errors.New("access token duration must be positive")
 	}
 
-	if config.RefreshTokenDuration <= 0 {
+	if tokenProviderConfig.JWTRefreshDuration <= 0 {
 		return nil, errors.New("refresh token duration must be positive")
 	}
 
-	if config.Issuer == "" {
-		config.Issuer = "FMTS"
+	if tokenProviderConfig.JWTIssuer == "" {
+		tokenProviderConfig.JWTIssuer = "FMTS"
 	}
 
 	return &tokenProvider{
-		accessSecret:     []byte(config.AccessSecret),
-		refreshSecret:   []byte(config.RefreshSecret),
-		accessDuration:   config.AccessTokenDuration,
-		refreshDuration: config.RefreshTokenDuration,
-		issuer:           config.Issuer,
+		accessSecret:    []byte(tokenProviderConfig.JWTAccessSecret),
+		refreshSecret:   []byte(tokenProviderConfig.JWTRefreshSecret),
+		accessDuration:  tokenProviderConfig.JWTAccessDuration,
+		refreshDuration: tokenProviderConfig.JWTRefreshDuration,
+		issuer:          tokenProviderConfig.JWTIssuer,
 	}, nil
 }
 
 // GenerateAccessToken generates a signed access JWT.
 func (p *tokenProvider) GenerateAccessToken(
-	user *auth_model.AuthUser,
+	user *auth_model.AuthUsers,
 ) (string, error) {
 
 	if user == nil || user.ID == "" {
@@ -125,7 +132,7 @@ func (p *tokenProvider) GenerateAccessToken(
 
 // GenerateRefreshToken generates a signed refresh JWT and returns its expiry.
 func (p *tokenProvider) GenerateRefreshToken(
-	user *auth_model.AuthUser,
+	user *auth_model.AuthUsers,
 ) (string, time.Time, error) {
 
 	if user == nil || user.ID == "" {
@@ -168,19 +175,18 @@ func (p *tokenProvider) ValidateRefreshToken(
 	}
 
 	claims := &AuthClaims{}
-
 	token, err := jwt.ParseWithClaims(
 		rawToken,
 		claims,
 		func(token *jwt.Token) (interface{}, error) {
-
-			// Only allow HS256.
+			// Only allow HS256
 			if token.Method != jwt.SigningMethodHS256 {
 				return nil, ErrInvalidToken
 			}
 
 			return p.refreshSecret, nil
 		},
+
 		jwt.WithValidMethods([]string{
 			jwt.SigningMethodHS256.Alg(),
 		}),

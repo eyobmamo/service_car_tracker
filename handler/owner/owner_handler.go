@@ -11,15 +11,10 @@ import (
 	helper "ST/handler/helper"
 	owner_handler_port "ST/interface/handler"
 	owner_port "ST/interface/service"
-	CR "ST/utils/context_related"
 	query "ST/utils/helpers"
 	response "ST/utils/response"
 
-	// "FMTS/pkg/utils"
-	// context "FMTS/pkg/utils/context"
-	// response "FMTS/pkg/utils/response"
 	"ST/platform/logger"
-	// helper "FMTS/internal/handlers/rest/http/owner/core"
 )
 
 type OwnerHandler struct {
@@ -68,22 +63,22 @@ func (h *OwnerHandler) CreateOwner(
 		return
 	}
 
-	userCtx, err := CR.ExtractUserContext(r)
-	if err != nil || userCtx.UserID == "" {
-		response.SendErrorResponse(
-			w,
-			response.ErrInvalidInput.Code,
-			nil,
-		)
-		return
-	}
+	// userCtx, err := CR.ExtractUserContext(r)
+	// if err != nil || userCtx.UserID == "" {
+	// 	response.SendErrorResponse(
+	// 		w,
+	// 		response.ErrInvalidInput.Code,
+	// 		nil,
+	// 	)
+	// 	return
+	// }
 
 	owner := helper.MapCreateOwnerRequestToOwner(req)
 
 	created, err := h.ownerService.CreateOwner(
 		r.Context(),
 		owner,
-		userCtx.UserID,
+		// userCtx.UserID,
 	)
 	if err != nil {
 		h.logger.Error(
@@ -195,15 +190,15 @@ func (h *OwnerHandler) UpdateOwner(
 		return
 	}
 
-	userCtx, err := CR.ExtractUserContext(r)
-	if err != nil || userCtx.UserID == "" {
-		response.SendErrorResponse(
-			w,
-			"401",
-			nil,
-		)
-		return
-	}
+	// userCtx, err := CR.ExtractUserContext(r)
+	// if err != nil || userCtx.UserID == "" {
+	// 	response.SendErrorResponse(
+	// 		w,
+	// 		"401",
+	// 		nil,
+	// 	)
+	// 	return
+	// }
 
 	owner := helper.MapUpdateOwnerRequestToOwner(req)
 
@@ -211,7 +206,7 @@ func (h *OwnerHandler) UpdateOwner(
 		r.Context(),
 		id,
 		owner,
-		userCtx.UserID,
+		// userCtx.UserID,
 	)
 	if err != nil {
 		h.logger.Error(
@@ -258,22 +253,21 @@ func (h *OwnerHandler) UpdateOwnerStatus(
 		return
 	}
 
-	userCtx, err := CR.ExtractUserContext(r)
-	if err != nil || userCtx.UserID == "" {
-		response.SendErrorResponse(
-			w,
-			"401",
-			nil,
-		)
-		return
-	}
+	// userCtx, err := CR.ExtractUserContext(r)
+	// if err != nil || userCtx.UserID == "" {
+	// 	response.SendErrorResponse(
+	// 		w,
+	// 		"401",
+	// 		nil,
+	// 	)
+	// 	return
+	// }
 
 	updated, err := h.ownerService.UpdateOwnerStatus(
 		r.Context(),
 		id,
-		req,
-		userCtx.UserID,
-	)
+		*req.IsEnabled,
+		id)
 	if err != nil {
 		response.SendErrorResponse(w, err.Error(), nil)
 		return
@@ -293,20 +287,19 @@ func (h *OwnerHandler) DeleteOwner(
 ) {
 	id := chi.URLParam(r, "id")
 
-	userCtx, err := CR.ExtractUserContext(r)
-	if err != nil || userCtx.UserID == "" {
-		response.SendErrorResponse(
-			w,
-			"401",
-			nil,
-		)
-		return
-	}
+	// userCtx, err := CR.ExtractUserContext(r)
+	// if err != nil || userCtx.UserID == "" {
+	// 	response.SendErrorResponse(
+	// 		w,
+	// 		"401",
+	// 		nil,
+	// 	)
+	// 	return
+	// }
 
-	err = h.ownerService.DeleteOwner(
+	err := h.ownerService.DeleteOwner(
 		r.Context(),
 		id,
-		userCtx.UserID,
 	)
 	if err != nil {
 		response.SendErrorResponse(w, err.Error(), nil)

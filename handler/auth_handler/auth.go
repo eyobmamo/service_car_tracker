@@ -15,11 +15,6 @@ import (
 	auth_model "ST/constants/models/auth"
 	helper "ST/handler/auth_handler/helper"
 
-	// auth_model "FMTS/internal/constants/model/auth"
-
-	// helper "FMTS/internal/handlers/rest/http/auth/helper"
-
-	// "FMTS/pkg/response"
 	"ST/platform/logger"
 )
 
@@ -65,15 +60,14 @@ func (h *AuthHandler) Register(
 	user := auth_model.AuthUsers{}
 
 	helper.MapRegisterRequestToAuthUser(&user, req)
-
-	registeredUser, err := h.authService.Register(r.Context(), &user)
+	_, err := h.authService.Register(r.Context(), &user)
 	if err != nil {
 		h.logger.Error(r.Context(), "[Register] service error", zap.Error(err))
 		response.SendErrorResponse(w, err.Error(), nil)
 		return
 	}
 
-	response.SendSuccessRespose(w, registeredUser, "Registration successful")
+	response.SendSuccessRespose(w, string(http.StatusOK), "Registration successful")
 }
 
 // Login Owner/Admin using phone number and password
@@ -105,7 +99,7 @@ func (h *AuthHandler) Login(
 		return
 	}
 
-	response.SendSuccessRespose(w, tokens, "Login successful")
+	response.SendSuccessRespose(w, string(http.StatusOK), tokens)
 }
 
 // Update Owner/Admin
@@ -131,14 +125,14 @@ func (h *AuthHandler) Update(
 
 	helper.MapUpdateRequestToAuthUser(&user, req)
 
-	updatedUser, err := h.authService.Update(r.Context(), &user)
+	_, err := h.authService.Update(r.Context(), &user)
 	if err != nil {
 		h.logger.Error(r.Context(), "[Update] service error", zap.Error(err))
 		response.SendErrorResponse(w, err.Error(), nil)
 		return
 	}
 
-	response.SendSuccessRespose(w, updatedUser, "Account updated successfully")
+	response.SendSuccessRespose(w, string(http.StatusOK), "Account updated successfully")
 }
 
 // Refresh Token
@@ -164,7 +158,7 @@ func (h *AuthHandler) RefreshToken(
 		return
 	}
 
-	response.SendSuccessRespose(w, tokens, "Token refreshed successfully")
+	response.SendSuccessRespose(w, string(http.StatusOK), tokens)
 }
 
 // Logout

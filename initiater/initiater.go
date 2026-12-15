@@ -23,21 +23,27 @@ import (
 	"ST/platform"
 	loggeradapter "ST/platform/logger"
 	"ST/platform/telegram"
+	token_related "ST/platform/telegram/token_related"
 	"ST/service"
 )
 
 type config struct {
-	BotToken     string
-	DatabaseURL  string
-	Port         string
-	VehiclesFile string
-	StateFile    string
-	Interval     time.Duration
-	Env          string
-	LogLevel     string
-	Key  	  string
-	Iv string
-	JWTSecretKey string
+	BotToken           string
+	DatabaseURL        string
+	Port               string
+	VehiclesFile       string
+	StateFile          string
+	Interval           time.Duration
+	Env                string
+	LogLevel           string
+	Key                string
+	Iv                 string
+	JWTSecretKey       string
+	JWTAccessSecret    string
+	JWTRefreshSecret   string
+	JWTAccessDuration  time.Duration
+	JWTRefreshDuration time.Duration
+	JWTIssuer          string
 }
 
 func LoadConfig() (config, error) {
@@ -64,6 +70,12 @@ func LoadConfig() (config, error) {
 		Env:          get("APP_ENV", "development"),
 		LogLevel:     get("LOG_LEVEL", "info"),
 		Interval:     10 * time.Second,
+
+		JWTAccessSecret:    get("JWT_ACCESS_SECRET", ""),
+		JWTRefreshSecret:   get("JWT_REFRESH_SECRET", ""),
+		JWTAccessDuration:  15 * time.Minute,
+		JWTRefreshDuration: 7 * 24 * time.Hour,
+		JWTIssuer:          get("JWT_ISSUER", "ST"),
 	}
 
 	if cfg.BotToken == "" {
@@ -76,6 +88,7 @@ func LoadConfig() (config, error) {
 		}
 		cfg.Interval = time.Duration(n) * time.Second
 	}
+
 	return cfg, nil
 }
 
@@ -110,15 +123,23 @@ func Run() error {
 	locationHandler := handler.New(tracker, log)
 	handlers := HandlerLayer{}
 
+	tokenSecret := token_related.TokenSecret{
+		JWTAccessSecret:    cfg.JWTAccessSecret,
+		JWTRefreshSecret:   cfg.JWTRefreshSecret,
+		JWTAccessDuration:  cfg.JWTAccessDuration,
+		JWTRefreshDuration: cfg.JWTRefreshDuration,
+		JWTIssuer:          cfg.JWTIssuer,
+	}
 	if cfg.DatabaseURL != "" {
 		dbCtx, cancel := context.WithTimeout(
 			context.Background(),
 			10*time.Second,
 		)
-
+		defer cancel()
 		persistence, err := InitPersistanceLayerWithURL(
 			dbCtx,
 			cfg.DatabaseURL,
+			tokenSecret,
 		)
 		cancel()
 
@@ -155,7 +176,7 @@ func Run() error {
 			zap.String("reason", "DATABASE_URL is not set"),
 		)
 	}
-	httpHandler := InitRouter(handlers, locationHandler,cfg,loggeradapter.New(log, loggeradapter.Options{}))
+	httpHandler := InitRouter(handlers, locationHandler, cfg, loggeradapter.New(log, loggeradapter.Options{}))
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

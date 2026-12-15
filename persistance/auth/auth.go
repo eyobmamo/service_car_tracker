@@ -2,26 +2,26 @@ package auth
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	auth_model "FMTS/internal/constants/model/auth"
-	auth_port "FMTS/internal/constants/interfaces/auth"
+	auth_model "ST/constants/models/auth"
+	auth_port "ST/interface/persistance/auth"
 
-	"github.com/lib/pq"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type authRepository struct {
-	db *sql.DB
+	db *pgxpool.Pool
 }
 
-func NewAuthRepository(db *sql.DB) auth_port.AuthRepository {
-	return &authRepository{
-		db: db,
-	}
+func NewAuthRepository(db *pgxpool.Pool) auth_port.AuthRepository {
+	return &authRepository{db: db}
 }
 
 var (
@@ -49,24 +49,25 @@ const ownerSelectColumns = `
 	updated_at
 `
 
-// scanAuthUser scans an owner database row into AuthUser.
-func scanAuthUser(row interface {
+// scanAuthUsers scans a PostgreSQL row into AuthUsers.
+func scanAuthUsers(row interface {
 	Scan(dest ...any) error
-}) (*auth_model.AuthUser, error) {
-	user := &auth_model.AuthUser{}
+}) (*auth_model.AuthUsers, error) {
+	user := &auth_model.AuthUsers{}
 
 	var (
-		email              sql.NullString
-		address            sql.NullString
-		contactPersonName  sql.NullString
-		contactPersonPhone sql.NullString
-		lastLoginAt        sql.NullTime
+		phone              pgtype.Text
+		email              pgtype.Text
+		address            pgtype.Text
+		contactPersonName  pgtype.Text
+		contactPersonPhone pgtype.Text
+		lastLoginAt        pgtype.Timestamptz
 	)
 
 	err := row.Scan(
 		&user.ID,
 		&user.Name,
-		&user.Phone,
+		&phone,
 		&email,
 		&address,
 		&contactPersonName,
@@ -83,16 +84,31 @@ func scanAuthUser(row interface {
 	)
 
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUserNotFound
 		}
 		return nil, err
 	}
 
-	user.Email = email.String
-	user.Address = address.String
-	user.ContactPersonName = contactPersonName.String
-	user.ContactPersonPhone = contactPersonPhone.String
+	if phone.Valid {
+		user.Phone = phone.String
+	}
+
+	if email.Valid {
+		user.Email = email.String
+	}
+
+	if address.Valid {
+		user.Address = address.String
+	}
+
+	if contactPersonName.Valid {
+		user.ContactPersonName = contactPersonName.String
+	}
+
+	if contactPersonPhone.Valid {
+		user.ContactPersonPhone = contactPersonPhone.String
+	}
 
 	if lastLoginAt.Valid {
 		user.LastLoginAt = &lastLoginAt.Time
@@ -104,8 +120,8 @@ func scanAuthUser(row interface {
 // Create inserts a new owner account.
 func (r *authRepository) Create(
 	ctx context.Context,
-	user *auth_model.AuthUser,
-) (*auth_model.AuthUser, error) {
+	user *auth_model.AuthUsers,
+) (*auth_model.AuthUsers, error) {
 	query := `
 		INSERT INTO owners (
 			name,
@@ -120,11 +136,11 @@ func (r *authRepository) Create(
 		VALUES ($1, $2, $3, $4, $5, $6, $7, 'OWNER')
 		RETURNING ` + ownerSelectColumns
 
-	createdUser, err := scanAuthUser(r.db.QueryRowContext(
+	createdUser, err := scanAuthUsers(r.db.QueryRow(
 		ctx,
 		query,
 		strings.TrimSpace(user.Name),
-		strings.TrimSpace(user.Phone),
+		nullableString(user.Phone),
 		nullableString(user.Email),
 		nullableString(user.Address),
 		nullableString(user.ContactPersonName),
@@ -146,7 +162,7 @@ func (r *authRepository) Create(
 func (r *authRepository) FindByPhone(
 	ctx context.Context,
 	phone string,
-) (*auth_model.AuthUser, error) {
+) (*auth_model.AuthUsers, error) {
 	query := `
 		SELECT ` + ownerSelectColumns + `
 		FROM owners
@@ -155,9 +171,10 @@ func (r *authRepository) FindByPhone(
 		LIMIT 1
 	`
 
-	user, err := scanAuthUser(
-		r.db.QueryRowContext(ctx, query, strings.TrimSpace(phone)),
+	user, err := scanAuthUsers(
+		r.db.QueryRow(ctx, query, strings.TrimSpace(phone)),
 	)
+
 	if err != nil {
 		return nil, fmt.Errorf("find owner by phone: %w", err)
 	}
@@ -169,7 +186,7 @@ func (r *authRepository) FindByPhone(
 func (r *authRepository) FindByID(
 	ctx context.Context,
 	id string,
-) (*auth_model.AuthUser, error) {
+) (*auth_model.AuthUsers, error) {
 	query := `
 		SELECT ` + ownerSelectColumns + `
 		FROM owners
@@ -178,9 +195,10 @@ func (r *authRepository) FindByID(
 		LIMIT 1
 	`
 
-	user, err := scanAuthUser(
-		r.db.QueryRowContext(ctx, query, id),
+	user, err := scanAuthUsers(
+		r.db.QueryRow(ctx, query, id),
 	)
+
 	if err != nil {
 		return nil, fmt.Errorf("find owner by ID: %w", err)
 	}
@@ -191,8 +209,8 @@ func (r *authRepository) FindByID(
 // Update updates an owner's profile and password hash.
 func (r *authRepository) Update(
 	ctx context.Context,
-	user *auth_model.AuthUser,
-) (*auth_model.AuthUser, error) {
+	user *auth_model.AuthUsers,
+) (*auth_model.AuthUsers, error) {
 	query := `
 		UPDATE owners
 		SET
@@ -208,11 +226,11 @@ func (r *authRepository) Update(
 		  AND is_deleted = FALSE
 		RETURNING ` + ownerSelectColumns
 
-	updatedUser, err := scanAuthUser(r.db.QueryRowContext(
+	updatedUser, err := scanAuthUsers(r.db.QueryRow(
 		ctx,
 		query,
 		strings.TrimSpace(user.Name),
-		strings.TrimSpace(user.Phone),
+		nullableString(user.Phone),
 		nullableString(user.Email),
 		nullableString(user.Address),
 		nullableString(user.ContactPersonName),
@@ -245,17 +263,12 @@ func (r *authRepository) UpdateLastLogin(
 		  AND is_deleted = FALSE
 	`
 
-	result, err := r.db.ExecContext(ctx, query, id)
+	tag, err := r.db.Exec(ctx, query, id)
 	if err != nil {
 		return fmt.Errorf("update last login: %w", err)
 	}
 
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-
-	if rows == 0 {
+	if tag.RowsAffected() == 0 {
 		return ErrUserNotFound
 	}
 
@@ -278,13 +291,14 @@ func (r *authRepository) SaveRefreshToken(
 		VALUES ($1, $2, $3)
 	`
 
-	_, err := r.db.ExecContext(
+	_, err := r.db.Exec(
 		ctx,
 		query,
 		ownerID,
 		tokenHash,
 		expiresAt,
 	)
+
 	if err != nil {
 		return fmt.Errorf("save refresh token: %w", err)
 	}
@@ -292,7 +306,7 @@ func (r *authRepository) SaveRefreshToken(
 	return nil
 }
 
-// RotateRefreshToken atomically revokes the old token and inserts the new one.
+// RotateRefreshToken atomically revokes the old token and inserts a new one.
 func (r *authRepository) RotateRefreshToken(
 	ctx context.Context,
 	oldTokenHash string,
@@ -300,11 +314,11 @@ func (r *authRepository) RotateRefreshToken(
 	ownerID string,
 	expiresAt time.Time,
 ) error {
-	tx, err := r.db.BeginTx(ctx, nil)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin refresh token transaction: %w", err)
 	}
-	defer tx.Rollback()
+	defer tx.Rollback(ctx)
 
 	updateQuery := `
 		UPDATE refresh_tokens
@@ -315,22 +329,18 @@ func (r *authRepository) RotateRefreshToken(
 		  AND expires_at > NOW()
 	`
 
-	result, err := tx.ExecContext(
+	tag, err := tx.Exec(
 		ctx,
 		updateQuery,
 		oldTokenHash,
 		ownerID,
 	)
+
 	if err != nil {
 		return fmt.Errorf("revoke old refresh token: %w", err)
 	}
 
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("check refresh token: %w", err)
-	}
-
-	if rows != 1 {
+	if tag.RowsAffected() != 1 {
 		return ErrRefreshTokenInvalid
 	}
 
@@ -343,25 +353,26 @@ func (r *authRepository) RotateRefreshToken(
 		VALUES ($1, $2, $3)
 	`
 
-	_, err = tx.ExecContext(
+	_, err = tx.Exec(
 		ctx,
 		insertQuery,
 		ownerID,
 		newTokenHash,
 		expiresAt,
 	)
+
 	if err != nil {
 		return fmt.Errorf("insert new refresh token: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit refresh token rotation: %w", err)
 	}
 
 	return nil
 }
 
-// RevokeRefreshToken revokes an active refresh token.
+// RevokeRefreshToken revokes an active, unexpired refresh token.
 func (r *authRepository) RevokeRefreshToken(
 	ctx context.Context,
 	tokenHash string,
@@ -371,19 +382,15 @@ func (r *authRepository) RevokeRefreshToken(
 		SET revoked_at = NOW()
 		WHERE token_hash = $1
 		  AND revoked_at IS NULL
+		  AND expires_at > NOW()
 	`
 
-	result, err := r.db.ExecContext(ctx, query, tokenHash)
+	tag, err := r.db.Exec(ctx, query, tokenHash)
 	if err != nil {
 		return fmt.Errorf("revoke refresh token: %w", err)
 	}
 
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-
-	if rows == 0 {
+	if tag.RowsAffected() == 0 {
 		return ErrRefreshTokenInvalid
 	}
 
@@ -403,11 +410,11 @@ func nullableString(value string) interface{} {
 
 // isUniqueViolation detects PostgreSQL unique constraint violations.
 func isUniqueViolation(err error) bool {
-	var pgErr *pq.Error
+	var pgErr *pgconn.PgError
 
 	if errors.As(err, &pgErr) {
 		return pgErr.Code == "23505" &&
-			pgErr.Constraint == "idx_owners_phone_unique"
+			pgErr.ConstraintName == "idx_owners_phone_unique"
 	}
 
 	return false

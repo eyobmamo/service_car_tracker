@@ -1,9 +1,8 @@
-
 package core
 
 import (
 	"time"
-	
+
 	owner_dto "ST/constants/dtos"
 	owner_model "ST/constants/models"
 )
@@ -14,7 +13,7 @@ func MapCreateOwnerRequestToOwner(
 	now := time.Now()
 
 	return &owner_model.Owner{
-		UserID: req.UserID,
+		// UserID: req.UserID,
 
 		Name:    req.Name,
 		Phone:   req.Phone,
@@ -23,12 +22,12 @@ func MapCreateOwnerRequestToOwner(
 
 		ContactPersonName:  req.ContactPersonName,
 		ContactPersonPhone: req.ContactPersonPhone,
-		ContactPersonEmail: req.ContactPersonEmail,
+		// ContactPersonEmail: req.ContactPersonEmail,
 
-		Status:       "PENDING",
-		IsActive:     false,
-		IsEnabled:    false,
-		IsBanned:     false,
+		Status: true,
+		// IsActive:     false,
+		// IsEnabled:    false,
+		// IsBanned:     false,
 		IsDeleted:    false,
 		RegisteredAt: now,
 		UpdatedAt:    now,
@@ -64,9 +63,9 @@ func MapUpdateOwnerRequestToOwner(
 		owner.ContactPersonPhone = *req.ContactPersonPhone
 	}
 
-	if req.ContactPersonEmail != nil {
-		owner.ContactPersonEmail = *req.ContactPersonEmail
-	}
+	// if req.ContactPersonEmail != nil {
+	// 	owner.ContactPersonEmail = *req.ContactPersonEmail
+	// }
 
 	return owner
 }

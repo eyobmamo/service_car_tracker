@@ -2,7 +2,6 @@ package persistence
 
 import (
 	"ST/constants"
-	dto "ST/constants/dtos"
 	owner_model "ST/constants/models"
 	"context"
 )
@@ -32,11 +31,11 @@ type OwnerPersistence interface {
 	UpdateOwnerStatus(
 		ctx context.Context,
 		id string,
-		req dto.UpdateOwnerStatusRequest,
-		isEnabled *bool,
-		isActive *bool,
-		isBanned *bool,
-	) (*owner_model.Owner, error)
+		// req dto.UpdateOwnerStatusRequest,
+		// isEnabled *bool,
+		isActive bool,
+		// isBanned *bool,
+	) error
 
 	DeleteOwner(
 		ctx context.Context,

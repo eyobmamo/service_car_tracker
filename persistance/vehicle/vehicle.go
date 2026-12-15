@@ -114,18 +114,20 @@ func (p *VehiclePersistence) ListVehicles(
 	ctx context.Context,
 	filter constants.FilterParam,
 ) ([]model.Vehicle, int64, error) {
+
 	conditions := []string{"is_deleted = FALSE"}
 	args := make([]interface{}, 0)
 
-	// Change Search, Limit, and Offset to match your FilterParam.
-	if filter.Search != "" {
-		args = append(args, "%"+filter.Search+"%")
+	if strings.TrimSpace(filter.Search) != "" {
+		args = append(args, "%"+strings.TrimSpace(filter.Search)+"%")
 		searchParam := len(args)
 
 		conditions = append(
 			conditions,
 			fmt.Sprintf(
-				"(vehicle_plate ILIKE $%d OR name ILIKE $%d OR gps_device_id ILIKE $%d)",
+				`(vehicle_plate ILIKE $%d
+                  OR name ILIKE $%d
+                  OR gps_device_id ILIKE $%d)`,
 				searchParam,
 				searchParam,
 				searchParam,
@@ -135,23 +137,32 @@ func (p *VehiclePersistence) ListVehicles(
 
 	whereClause := " WHERE " + strings.Join(conditions, " AND ")
 
+	// Count total matching vehicles.
 	var total int64
-	countQuery := "SELECT COUNT(*) FROM vehicles" + whereClause
+
+	countQuery := `
+        SELECT COUNT(*)
+        FROM public.vehicles
+    ` + whereClause
 
 	err := p.db.QueryRow(ctx, countQuery, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("count vehicles: %w", err)
 	}
 
+	// Pagination.
 	limit := 20
-	offset := 0
+	page := filter.Page
 
 	if filter.PerPage > 0 {
 		limit = filter.PerPage
 	}
-	if filter.Page*filter.PerPage > 0 {
-		offset = filter.Page * filter.PerPage
+
+	if page < 1 {
+		page = 1
 	}
+
+	offset := (page - 1) * limit
 
 	args = append(args, limit)
 	limitParam := len(args)
@@ -159,13 +170,14 @@ func (p *VehiclePersistence) ListVehicles(
 	args = append(args, offset)
 	offsetParam := len(args)
 
+	// Fetch vehicles.
 	query := `
-		SELECT ` + vehicleColumns + `
-		FROM vehicles
-	` + whereClause + fmt.Sprintf(`
-		ORDER BY updated_at DESC
-		LIMIT $%d OFFSET $%d
-	`, limitParam, offsetParam)
+        SELECT ` + vehicleColumns + `
+        FROM public.vehicles
+    ` + whereClause + fmt.Sprintf(`
+        ORDER BY updated_at DESC
+        LIMIT $%d OFFSET $%d
+    `, limitParam, offsetParam)
 
 	rows, err := p.db.Query(ctx, query, args...)
 	if err != nil {
@@ -180,6 +192,7 @@ func (p *VehiclePersistence) ListVehicles(
 		if err != nil {
 			return nil, 0, fmt.Errorf("scan vehicle: %w", err)
 		}
+
 		vehicles = append(vehicles, *v)
 	}
 
