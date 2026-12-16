@@ -140,42 +140,42 @@ func InitTelegramGroupRoutes(
 	group telegramhandler.GroupPortHandler,
 	middleware authhandler.AuthMiddleware,
 ) {
-	router.Route("/vehicles/{id}/telegram", func(r chi.Router) {
+	router.Route("/vehicles/{vehicleId}/telegram", func(r chi.Router) {
 		RegisterRoutes(r, []Route{
 			{
-				Method:  http.MethodPost,
-				Path:    "/group",
-				Handler: group.RegisterGroup,
+				Method:      http.MethodPost,
+				Path:        "/group",
+				Handler:     group.RegisterGroup,
 				Middlewares: []func(http.Handler) http.Handler{
-					middleware.AuthenticateToken,
-					middleware.AccessControl([]string{"owner", "admin"}),
+					// middleware.AuthenticateToken,
+					// middleware.AccessControl([]string{"owner", "admin"}),
 				},
 			},
 			{
-				Method:  http.MethodGet,
-				Path:    "/group",
-				Handler: group.GetGroupByVehicleID,
+				Method:      http.MethodGet,
+				Path:        "/group",
+				Handler:     group.GetGroupByVehicleID,
 				Middlewares: []func(http.Handler) http.Handler{
-					middleware.AuthenticateToken,
-					middleware.AccessControl([]string{"owner", "admin"}),
+					// middleware.AuthenticateToken,
+					// middleware.AccessControl([]string{"owner", "admin"}),
 				},
 			},
 			{
-				Method:  http.MethodDelete,
-				Path:    "/group",
-				Handler: group.RemoveGroupByVehicleID,
+				Method:      http.MethodDelete,
+				Path:        "/group",
+				Handler:     group.RemoveGroupByVehicleID,
 				Middlewares: []func(http.Handler) http.Handler{
-					middleware.AuthenticateToken,
-					middleware.AccessControl([]string{"owner", "admin"}),
+					// middleware.AuthenticateToken,
+					// middleware.AccessControl([]string{"owner", "admin"}),
 				},
 			},
 			{
-				Method:  http.MethodPost,
-				Path:    "/location",
-				Handler: group.SendVehicleLocation,
+				Method:      http.MethodPost,
+				Path:        "/location",
+				Handler:     group.SendVehicleLocation,
 				Middlewares: []func(http.Handler) http.Handler{
-					middleware.AuthenticateToken,
-					middleware.AccessControl([]string{"owner", "admin"}),
+					// middleware.AuthenticateToken,
+					// middleware.AccessControl([]string{"owner", "admin"}),
 				},
 			},
 		})

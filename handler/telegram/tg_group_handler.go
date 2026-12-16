@@ -40,33 +40,33 @@ type apiResponse struct {
 	Error   string `json:"error,omitempty"`
 }
 
-func (h *GroupHandler) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc(
-		"POST /vehicles/{id}/telegram/group",
-		h.RegisterGroup,
-	)
+// func (h *GroupHandler) RegisterRoutes(mux *http.ServeMux) {
+// 	mux.HandleFunc(
+// 		"POST /vehicles/{id}/telegram/group",
+// 		h.RegisterGroup,
+// 	)
 
-	mux.HandleFunc(
-		"GET /vehicles/{id}/telegram/group",
-		h.GetGroupByVehicleID,
-	)
+// 	mux.HandleFunc(
+// 		"GET /vehicles/{id}/telegram/group",
+// 		h.GetGroupByVehicleID,
+// 	)
 
-	mux.HandleFunc(
-		"DELETE /vehicles/{id}/telegram/group",
-		h.RemoveGroupByVehicleID,
-	)
+// 	mux.HandleFunc(
+// 		"DELETE /vehicles/{id}/telegram/group",
+// 		h.RemoveGroupByVehicleID,
+// 	)
 
-	mux.HandleFunc(
-		"POST /vehicles/{id}/telegram/location",
-		h.SendVehicleLocation,
-	)
-}
+// 	mux.HandleFunc(
+// 		"POST /vehicles/{id}/telegram/location",
+// 		h.SendVehicleLocation,
+// 	)
+// }
 
 func (h *GroupHandler) RegisterGroup(
 	w http.ResponseWriter,
 	r *http.Request,
 ) {
-	vehicleID := strings.TrimSpace(r.PathValue("id"))
+	vehicleID := strings.TrimSpace(r.PathValue("vehicleId"))
 
 	if vehicleID == "" {
 		writeJSON(w, http.StatusBadRequest, apiResponse{

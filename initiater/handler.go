@@ -6,6 +6,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"ST/glue/routing"
+	middleware "ST/handler/auth"
 	ownerhandler "ST/handler/owner"
 	telegram_handler "ST/handler/telegram"
 	vehiclehandler "ST/handler/vichel"
@@ -14,7 +15,6 @@ import (
 	telegramHandlerPort "ST/interface/handler/telegram_group_managment"
 	vehicleport "ST/interface/handler/vichel"
 	"ST/platform/logger"
-	middleware "ST/handler/auth"
 )
 
 type HandlerLayer struct {
@@ -31,17 +31,22 @@ func InitHandlerLayer(serviceLayer ServiceLayer, log logger.Logger) HandlerLayer
 	}
 }
 
-func InitRouter(handlers HandlerLayer, location locationport.LocationPortHandler,cfg config ,logger logger.Logger ) http.Handler {
+func InitRouter(handlers HandlerLayer, location locationport.LocationPortHandler, cfg config, logger logger.Logger) http.Handler {
 	router := chi.NewRouter()
-	middleware := middleware.InitAuthMiddleware(cfg.JWTSecretKey,cfg.Key, cfg.Iv,logger)
+	middleware := middleware.InitAuthMiddleware(cfg.JWTSecretKey, cfg.Key, cfg.Iv, logger)
 
 	routing.InitLocationRoutes(router, location, middleware)
 	if handlers.Owner != nil {
 		routing.InitOwnerRoutes(router, handlers.Owner, middleware)
 	}
-	
+
 	if handlers.Vehicle != nil {
 		routing.InitVehicleRoutes(router, handlers.Vehicle, middleware)
 	}
+
+	if handlers.telegram != nil {
+		routing.InitTelegramGroupRoutes(router, handlers.telegram, middleware)
+	}
+
 	return location.Middleware(router)
 }

@@ -68,13 +68,13 @@ func (s *GroupService) RegisterGroup(
 		return fmt.Errorf("group name is required")
 	}
 
-	dbVehicle, err := s.vehicleRepo.GetVehicleByID(
-		ctx,
-		vehicleID,
-	)
-	if err != nil {
-		return fmt.Errorf("resolve vehicle ID: %w", err)
-	}
+	// dbVehicle, err := s.vehicleRepo.GetVehicleByID(
+	// 	ctx,
+	// 	vehicleID,
+	// )
+	// if err != nil {
+	// 	return fmt.Errorf("resolve vehicle ID: %w", err)
+	// }
 
 	return s.groupRepo.RegisterGroup(
 		ctx,
