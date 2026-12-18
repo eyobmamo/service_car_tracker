@@ -33,10 +33,10 @@ func RegisterRoutes(router chi.Router, routes []Route) {
 
 func InitLocationRoutes(router chi.Router, location locationhandler.LocationPortHandler, middleware authhandler.AuthMiddleware) {
 	RegisterRoutes(router, []Route{
-		{Method: http.MethodGet, Path: "/", Handler: location.DriverPage, Middlewares: []func(http.Handler) http.Handler{
-			middleware.AuthenticateToken,
-			middleware.AccessControl([]string{"owner", "admin"}),
-		}},
+		// {Method: http.MethodGet, Path: "/", Handler: location.DriverPage, Middlewares: []func(http.Handler) http.Handler{
+		// 	middleware.AuthenticateToken,
+		// 	middleware.AccessControl([]string{"owner", "admin"}),
+		// }},
 		{Method: http.MethodPost, Path: "/api/location", Handler: location.UpdateLocation, Middlewares: []func(http.Handler) http.Handler{
 			middleware.AuthenticateToken,
 			middleware.AccessControl([]string{"owner", "admin"}),
@@ -135,48 +135,148 @@ func InitVehicleRoutes(router chi.Router, vehicle vehiclehandler.VehiclePortHand
 	})
 }
 
+// func InitTelegramGroupRoutes(
+// 	router chi.Router,	
+// 	group telegramhandler.TelegramHandler,
+// 	middleware authhandler.AuthMiddleware,
+// ) {
+// 	router.Route("/vehicles/{vehicleId}/telegram", func(r chi.Router) {
+// 		RegisterRoutes(r, []Route{
+// 			{
+// 				Method:      http.MethodPost,
+// 				Path:        "/group",
+// 				Handler:     group.RegisterGroup,
+// 				Middlewares: []func(http.Handler) http.Handler{
+// 					// middleware.AuthenticateToken,
+// 					// middleware.AccessControl([]string{"owner", "admin"}),
+// 				},
+// 			},
+// 			{
+// 				Method:      http.MethodGet,
+// 				Path:        "/group",
+// 				Handler:     group.GetGroupByVehicleID,
+// 				Middlewares: []func(http.Handler) http.Handler{
+// 					// middleware.AuthenticateToken,
+// 					// middleware.AccessControl([]string{"owner", "admin"}),
+// 				},
+// 			},
+// 			{
+// 				Method:      http.MethodDelete,
+// 				Path:        "/group",
+// 				Handler:     group.RemoveGroupByVehicleID,
+// 				Middlewares: []func(http.Handler) http.Handler{
+// 					// middleware.AuthenticateToken,
+// 					// middleware.AccessControl([]string{"owner", "admin"}),
+// 				},
+// 			},
+// 			{
+// 				Method:      http.MethodPost,
+// 				Path:        "/location",
+// 				Handler:     group.SendVehicleLocation,
+// 				Middlewares: []func(http.Handler) http.Handler{
+// 					// middleware.AuthenticateToken,
+// 					// middleware.AccessControl([]string{"owner", "admin"}),
+// 				},
+// 			},
+// 		})
+// 	})
+// }
+
 func InitTelegramGroupRoutes(
 	router chi.Router,
-	group telegramhandler.GroupPortHandler,
+	group telegramhandler.TelegramHandler,
 	middleware authhandler.AuthMiddleware,
 ) {
+	adminMiddlewares := []func(http.Handler) http.Handler{
+		// middleware.AuthenticateToken,
+		// middleware.AccessControl([]string{"owner", "admin"}),
+	}
+
+	staffMiddlewares := []func(http.Handler) http.Handler{
+		// middleware.AuthenticateToken,
+		// middleware.AccessControl([]string{"owner", "admin", "dispatcher"}),
+	}
+
+	// Telegram group management
+	router.Route("/telegram/groups", func(r chi.Router) {
+		RegisterRoutes(r, []Route{
+			{
+				Method:      http.MethodPost,
+				Path:        "/",
+				Handler:     group.RegisterGroup,
+				Middlewares: adminMiddlewares,
+			},
+			{
+				Method:      http.MethodGet,
+				Path:        "/",
+				Handler:     group.GetAllGroups,
+				Middlewares: staffMiddlewares,
+			},
+			{
+				Method:      http.MethodGet,
+				Path:        "/{groupId}",
+				Handler:     group.GetAllGroups,
+				Middlewares: staffMiddlewares,
+			},
+			{
+				Method:      http.MethodPut,
+				Path:        "/{groupId}",
+				Handler:     group.UpdateGroup,
+				Middlewares: adminMiddlewares,
+			},
+			{
+				Method:      http.MethodDelete,
+				Path:        "/{groupId}",
+				Handler:     group.DeleteGroup,
+				Middlewares: adminMiddlewares,
+			},
+			{
+				Method:      http.MethodGet,
+				Path:        "/{groupId}/vehicles",
+				Handler:     group.GetGroupVehicles,
+				Middlewares: staffMiddlewares,
+			},
+		})
+	})
+
+	// Vehicle and Telegram group mapping & status management
 	router.Route("/vehicles/{vehicleId}/telegram", func(r chi.Router) {
 		RegisterRoutes(r, []Route{
 			{
 				Method:      http.MethodPost,
 				Path:        "/group",
-				Handler:     group.RegisterGroup,
-				Middlewares: []func(http.Handler) http.Handler{
-					// middleware.AuthenticateToken,
-					// middleware.AccessControl([]string{"owner", "admin"}),
-				},
+				Handler:     group.LinkVehicleToGroup,
+				Middlewares: adminMiddlewares,
+			},
+			{
+				Method:      http.MethodPut,
+				Path:        "/group",
+				Handler:     group.UpdateVehicleGroup,
+				Middlewares: adminMiddlewares,
 			},
 			{
 				Method:      http.MethodGet,
 				Path:        "/group",
-				Handler:     group.GetGroupByVehicleID,
-				Middlewares: []func(http.Handler) http.Handler{
-					// middleware.AuthenticateToken,
-					// middleware.AccessControl([]string{"owner", "admin"}),
-				},
+				Handler:     group.GetVehicleGroup,
+				Middlewares: staffMiddlewares,
 			},
 			{
 				Method:      http.MethodDelete,
 				Path:        "/group",
-				Handler:     group.RemoveGroupByVehicleID,
-				Middlewares: []func(http.Handler) http.Handler{
-					// middleware.AuthenticateToken,
-					// middleware.AccessControl([]string{"owner", "admin"}),
-				},
+				Handler:     group.UnlinkVehicleFromGroup,
+				Middlewares: adminMiddlewares,
 			},
 			{
-				Method:      http.MethodPost,
-				Path:        "/location",
-				Handler:     group.SendVehicleLocation,
-				Middlewares: []func(http.Handler) http.Handler{
-					// middleware.AuthenticateToken,
-					// middleware.AccessControl([]string{"owner", "admin"}),
-				},
+				Method:      http.MethodPatch,
+				Path:        "/group/enable",
+				Handler:     group.EnableVehicleGroup,
+				Middlewares: adminMiddlewares,
+			},
+			{
+				Method:      http.MethodPatch,
+				Path:        "/group/disable",
+				Handler:     group.DisableVehicleGroup,
+				Middlewares: adminMiddlewares,
 			},
 		})
 	})

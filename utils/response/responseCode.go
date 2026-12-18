@@ -37,4 +37,6 @@ var (
 	SuccOwnerUpdated    = ResponseObject{Type: Success, Code: "owner_updated", Status: http.StatusOK, Message: "Owner updated successfully"}
 	SuccOwnerDeleted    = ResponseObject{Type: Success, Code: "owner_deleted", Status: http.StatusOK, Message: "Owner deleted successfully"}
 	ErrGroupNotFound    = ResponseObject{Type: Error, Code: "group_not_found", Status: http.StatusNotFound, Message: "Telegram group mapping not found"}
+	SuccGroupfetched    = ResponseObject{Type: Success, Code: "group_fetched", Status: http.StatusOK, Message: "Telegram group fetched successfully"}
+	SuccGroupMappingFetched = ResponseObject{Type: Success, Code: "group_mapping_fetched", Status: http.StatusOK, Message: "Telegram group mapping fetched successfully"}
 )

@@ -1,37 +1,90 @@
 package telegram
 
-import "context"
+import (
+	"ST/constants"
+	"context"
+    TG "ST/interface/persistance/telegram_group"
+)
 
-type Group struct {
-	VehicleID      string `json:"vehicle_id"`
-	TelegramChatID int64  `json:"telegram_chat_id"`
-	GroupName      string `json:"group_name"`
-}
-
-// GroupService is the service layer used by the HTTP handler.
 type GroupService interface {
+	// Group management
 	RegisterGroup(
 		ctx context.Context,
-		vehicleID string,
-		chatID string,
+		chatID int64,
 		groupName string,
 	) error
 
-	GetGroupByVehicleID(
+	UpdateGroup(
+		ctx context.Context,
+		groupID int64,
+		groupName string,
+	) error
+
+	GetGroupByID(
+		ctx context.Context,
+		groupID int64,
+	) (TG.Group, error)
+
+	ListGroups(
+		ctx context.Context,
+		filter constants.FilterParam,
+	) ([]TG.Group, int64, error)
+
+	DeleteGroup(
+		ctx context.Context,
+		groupID int64,
+	) error
+
+	SetGroupStatus(
+		ctx context.Context,
+		groupID int64,
+		isActive bool,
+	) error
+
+	// Vehicle-group mapping
+	LinkVehicleToGroup(
 		ctx context.Context,
 		vehicleID string,
-	) (*Group, error)
+		groupID int64,
+		ownerID string,
+	) error
 
-	RemoveGroupByVehicleID(
+	UpdateVehicleGroup(
+		ctx context.Context,
+		vehicleID string,
+		groupID int64,
+		ownerID string,
+	) error
+
+	GetVehicleGroup(
+		ctx context.Context,
+		vehicleID string,
+	) (any, error)
+
+	GetAllVehicleGroupMappings(
+		ctx context.Context,
+		filter constants.FilterParam,
+	) (any, int64, error)
+
+	GetGroupVehicles(
+		ctx context.Context,
+		groupID int64,
+		page int,
+		perPage int,
+	) (any, int64, error)
+
+	UnlinkVehicleFromGroup(
 		ctx context.Context,
 		vehicleID string,
 	) error
 
-	SendVehicleLocation(
+	EnableVehicleGroup(
 		ctx context.Context,
 		vehicleID string,
-		latitude float64,
-		longitude float64,
-		message string,
+	) error
+
+	DisableVehicleGroup(
+		ctx context.Context,
+		vehicleID string,
 	) error
 }

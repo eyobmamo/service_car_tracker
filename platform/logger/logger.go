@@ -1,7 +1,6 @@
 package logger
 
 import (
-	// "ST/constants"
 	"context"
 	"time"
 
@@ -11,15 +10,14 @@ import (
 
 type Logger interface {
 	GetZapLogger() *zap.Logger
-	Named(s string) *logger
-	With(fields ...zap.Field) *logger
+	Named(s string) Logger
+	With(fields ...zap.Field) Logger
 	Debug(ctx context.Context, msg string, fields ...zap.Field)
 	Info(ctx context.Context, msg string, fields ...zap.Field)
 	Warn(ctx context.Context, msg string, fields ...zap.Field)
 	Error(ctx context.Context, msg string, fields ...zap.Field)
 	Panic(ctx context.Context, msg string, fields ...zap.Field)
 	Fatal(ctx context.Context, msg string, fields ...zap.Field)
-	extract(ctx context.Context) []zap.Field
 }
 
 type logger struct {
@@ -27,40 +25,33 @@ type logger struct {
 	options Options
 }
 
-// GetZapLogger implements Logger.
-func (l *logger) GetZapLogger() *zap.Logger {
-	return l.logger
+var _ Logger = (*logger)(nil)
+
+func (l *logger) GetZapLogger() *zap.Logger { return l.logger }
+
+func (l *logger) Named(s string) Logger {
+	return &logger{logger: l.logger.Named(s), options: l.options}
 }
 
-// Named implements Logger.
-func (l *logger) Named(s string) *logger {
-	l2 := l.logger.Named(s)
-	return &logger{
-		logger:  l2,
-		options: l.options,
-	}
-}
-
-func (l *logger) With(fields ...zap.Field) *logger {
-	l2 := l.logger.With(fields...)
-	return &logger{
-		logger:  l2,
-		options: l.options,
-	}
+func (l *logger) With(fields ...zap.Field) Logger {
+	return &logger{logger: l.logger.With(fields...), options: l.options}
 }
 
 func (l *logger) extract(ctx context.Context) []zap.Field {
-	var fields []zap.Field
-	fields = append(fields, zap.String("time", time.Now().Format(time.RFC3339)))
-
-	if ctx != nil {
-		for _, field := range l.options.ExtractFields {
-			if v := ctx.Value(field.KeyInContext); v != nil {
-				fields = append(fields, field.Func(v))
-			}
+	fields := []zap.Field{
+		zap.String("time", time.Now().Format(time.RFC3339)),
+	}
+	if ctx == nil {
+		return fields
+	}
+	for _, field := range l.options.ExtractFields {
+		if field.KeyInContext == nil || field.Func == nil {
+			continue
+		}
+		if v := ctx.Value(field.KeyInContext); v != nil {
+			fields = append(fields, field.Func(v))
 		}
 	}
-
 	return fields
 }
 
@@ -68,24 +59,26 @@ func (l *logger) Debug(ctx context.Context, msg string, fields ...zap.Field) {
 	l.logger.With(l.extract(ctx)...).Debug(msg, fields...)
 }
 
-func (l *logger) Error(ctx context.Context, msg string, fields ...zap.Field) {
-	l.logger.With(l.extract(ctx)...).Error(msg, fields...)
-}
-
-func (l *logger) Fatal(ctx context.Context, msg string, fields ...zap.Field) {
-	l.logger.With(l.extract(ctx)...).Fatal(msg, fields...)
-}
-
 func (l *logger) Info(ctx context.Context, msg string, fields ...zap.Field) {
 	l.logger.With(l.extract(ctx)...).Info(msg, fields...)
+}
+
+func (l *logger) Warn(ctx context.Context, msg string, fields ...zap.Field) {
+	l.logger.With(l.extract(ctx)...).Warn(msg, fields...)
+}
+
+func (l *logger) Error(ctx context.Context, msg string, fields ...zap.Field) {
+	l.logger.With(l.extract(ctx)...).Error(msg, fields...)
 }
 
 func (l *logger) Panic(ctx context.Context, msg string, fields ...zap.Field) {
 	l.logger.With(l.extract(ctx)...).Panic(msg, fields...)
 }
 
-func (l *logger) Warn(ctx context.Context, msg string, fields ...zap.Field) {
-	l.logger.With(l.extract(ctx)...).Warn(msg, fields...)
+func (l *logger) WarnOrPanicNote() {} // placeholder removed
+
+func (l *logger) Fatal(ctx context.Context, msg string, fields ...zap.Field) {
+	l.logger.With(l.extract(ctx)...).Fatal(msg, fields...)
 }
 
 type ExtractField struct {
@@ -94,48 +87,26 @@ type ExtractField struct {
 }
 
 type Options struct {
-	ExtractFields                 []ExtractField
-	IngnoreDefacutlEEtactedFields bool
+	ExtractFields                []ExtractField
+	IgnoreDefaultExtractedFields bool
 }
 
-func New(l *zap.Logger, options Options) Logger {
-	if !options.IngnoreDefacutlEEtactedFields {
-		options.ExtractFields = append(options.ExtractFields, []ExtractField{
-			{
+func NewLogger(l *zap.Logger, options Options) Logger {
+	if l == nil {
+		l = zap.NewNop()
+	}
+	if !options.IgnoreDefaultExtractedFields {
+		options.ExtractFields = append(options.ExtractFields,
+			ExtractField{
 				KeyInContext: middleware.RequestIDKey,
 				Func: func(v any) zap.Field {
-					if vString, ok := v.(string); ok {
-						return zap.String("x-request-id", vString)
+					if s, ok := v.(string); ok {
+						return zap.String("x-request-id", s)
 					}
-
 					return zap.Skip()
 				},
 			},
-			{
-				// KeyInContext: constants.ContextKey("x-user-id"),
-				Func: func(v any) zap.Field {
-					if vString, ok := v.(string); ok {
-						return zap.String("x-user-id", vString)
-					}
-
-					return zap.Skip()
-				},
-			},
-			{
-				// KeyInContext: constants.ContextKey("request-start-time"),
-				Func: func(v any) zap.Field {
-					if vTime, ok := v.(time.Time); ok {
-						return zap.Float64("time-since-request", float64(time.Since(vTime).Milliseconds()))
-					}
-
-					return zap.Skip()
-				},
-			},
-		}...)
+		)
 	}
-
-	return &logger{
-		logger:  l,
-		options: options,
-	}
+	return &logger{logger: l, options: options}
 }

@@ -2,6 +2,7 @@ package vehicle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -293,4 +294,48 @@ func (p *VehiclePersistence) DeleteVehicle(
 	}
 
 	return nil
+}
+func (r *VehiclePersistence) GetVehicleByDeviceID(
+	ctx context.Context,
+	deviceID string,
+) (*model.Vehicle, error) {
+
+	query := `
+        SELECT
+            id,
+            vehicle_plate,
+            name,
+            owner,
+            gps_device_id,
+            is_enabled,
+            is_deleted,
+            updated_at
+        FROM public.vehicles
+        WHERE gps_device_id = $1
+          AND is_deleted = false
+        LIMIT 1
+    `
+
+	var vehicle model.Vehicle
+
+	err := r.db.QueryRow(ctx, query, deviceID).Scan(
+		&vehicle.ID,
+		&vehicle.VehiclePlate,
+		&vehicle.Name,
+		&vehicle.Owner,
+		&vehicle.GPSDeviceID,
+		&vehicle.IsEnabled,
+		&vehicle.IsDeleted,
+		&vehicle.UpdatedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+
+		return nil, fmt.Errorf("get vehicle by device ID: %w", err)
+	}
+
+	return &vehicle, nil
 }

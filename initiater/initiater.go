@@ -17,14 +17,10 @@ import (
 	"github.com/joho/godotenv"
 	"go.uber.org/zap"
 
-	"ST/handler"
-	trackerport "ST/interface/service/location"
-	"ST/persistance"
-	"ST/platform"
-	loggeradapter "ST/platform/logger"
+	// "ST/platform"
+	"ST/platform/logger"
 	"ST/platform/telegram"
 	token_related "ST/platform/telegram/token_related"
-	"ST/service"
 )
 
 type config struct {
@@ -97,30 +93,45 @@ func Run() error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
-	log, err := platform.NewLogger(cfg.Env, cfg.LogLevel)
+	// log := logger.NewLogger(cfg.Env, cfg.LogLevel)
+	// if err != nil {
+	// 	return fmt.Errorf("logger: %w", err)
+	// }
+	// defer func() { _ = log.Sync() }()
+	zapCfg := zap.NewDevelopmentConfig()
+	if cfg.Env == "production" {
+		zapCfg = zap.NewProductionConfig()
+	}
+	if lvl, err := zap.ParseAtomicLevel(cfg.LogLevel); err == nil {
+		zapCfg.Level = lvl
+	}
+
+	zapLogger, err := zapCfg.Build()
 	if err != nil {
 		return fmt.Errorf("logger: %w", err)
 	}
-	defer func() { _ = log.Sync() }()
+	defer func() { _ = zapLogger.Sync() }()
+
+	log := logger.NewLogger(zapLogger, logger.Options{})
 
 	// vehicles, err := persistance.LoadVehicles(cfg.VehiclesFile)
 	// if err != nil {
 	// 	return fmt.Errorf("vehicles: %w", err)
 	// }
-	state, err := persistance.NewStateStore(cfg.StateFile)
+	// state, err := persistance.NewStateStore(cfg.StateFile)
 	if err != nil {
 		return fmt.Errorf("state: %w", err)
 	}
-	telegramClient := telegram.NewTelegram(cfg.BotToken, log)
+	telegramClient := telegram.NewTelegramBot(cfg.BotToken, &log)
 
-	var tracker trackerport.LocationTracker = service.NewTracker(
-		state,
-		telegramClient,
-		cfg.Interval,
-		log,
-	)
+	// var tracker trackerport.LocationTracker = service.NewTracker(
+	// 	state,
+	// 	telegramClient,
+	// 	cfg.Interval,
+	// 	log,
+	// )
 
-	locationHandler := handler.New(tracker, log)
+	// locationHandler := handler.New(tracker, log)
 	handlers := HandlerLayer{}
 
 	tokenSecret := token_related.TokenSecret{
@@ -139,7 +150,9 @@ func Run() error {
 		persistence, err := InitPersistanceLayerWithURL(
 			dbCtx,
 			cfg.DatabaseURL,
+			cfg.BotToken,
 			tokenSecret,
+			nil,
 		)
 		cancel()
 
@@ -163,20 +176,21 @@ func Run() error {
 
 		handlers = InitHandlerLayer(
 			services,
-			loggeradapter.New(log, loggeradapter.Options{}),
+			log,
 		)
 
-		log.Info(
+		log.Info(context.Background(),
 			"owner and vehicle routes enabled",
 			zap.String("routes", "/owners, /vehicles"),
 		)
 	} else {
 		log.Warn(
+			context.Background(),
 			"owner and vehicle routes disabled",
 			zap.String("reason", "DATABASE_URL is not set"),
 		)
 	}
-	httpHandler := InitRouter(handlers, locationHandler, cfg, loggeradapter.New(log, loggeradapter.Options{}))
+	httpHandler := InitRouter(handlers, cfg, log)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -191,7 +205,7 @@ func Run() error {
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	log.Info("server started",
+	log.Info(context.Background(), "server started",
 		zap.String("addr", srv.Addr),
 
 		zap.Duration("interval", cfg.Interval))
@@ -202,7 +216,7 @@ func Run() error {
 	case <-ctx.Done():
 	}
 
-	log.Info("shutting down")
+	log.Info(context.Background(), "shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)

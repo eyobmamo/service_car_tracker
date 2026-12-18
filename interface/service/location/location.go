@@ -1,7 +1,20 @@
 package location
 
-import "context"
+import (
+	locationDtos "ST/constants/dtos/location"
+	"context"
+)
 
 type LocationTracker interface {
-	UpdateLocation(ctx context.Context, token string, lat, lon float64) (skipped bool, err error)
+	UpdateLocation(
+		ctx context.Context,
+		token string,
+		lat float64,
+		lng float64,
+	) (bool, error)
+
+	GetLatestLocation(
+		ctx context.Context,
+		vehicleID string,
+	) (locationDtos.DeviceLocation, error)
 }

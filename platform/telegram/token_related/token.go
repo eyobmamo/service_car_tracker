@@ -8,7 +8,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	auth_model "ST/constants/models/auth"
-	auth_port "ST/interface/persistance/auth"
 )
 
 var (
@@ -60,7 +59,7 @@ type TokenSecret struct {
 // NewTokenProvider creates a JWT token provider.
 func NewTokenProvider(
 	tokenProviderConfig TokenSecret,
-) (auth_port.TokenProvider, error) {
+) (*tokenProvider, error) {
 
 	if len(tokenProviderConfig.JWTAccessSecret) < 32 {
 		return nil, fmt.Errorf(

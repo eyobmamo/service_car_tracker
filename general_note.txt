@@ -29,7 +29,22 @@
         the the flow is like user register ,vicle register under it ,then  after createring the group the vicle data  have to publish to a telgram group.
 
     
+ dec 16 22:56 what i am going to impliment now 
+    first impiment the  tracking system ,  and  telegram  module so this is the test for now
 
+    so i will go level by level 
+
+
+    the flow will be like first the device id come with gps data, find the vicle from the vicle i take , id then i found a ,telgram group asociated with this vicel,then find the chat id then send updare to telegram 
+
+
+    the flow is like serverla db call 
+     1. to find the vicle by device id
+     2.find the maping with group by viclel id  
+
+     3.tne user group id to find chat id 
+
+     or other optioni can make onde db call like device id regiter drelcly on the telegram group whiehc have chat id then when i call i just fin chat id and send telgram bot upde with one is fisible for contine and standart way to buide ,
 
 
 

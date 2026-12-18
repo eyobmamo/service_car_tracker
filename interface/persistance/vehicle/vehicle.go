@@ -40,4 +40,9 @@ type VehiclePersistence interface {
 		ctx context.Context,
 		id string,
 	) error
+
+	GetVehicleByDeviceID(
+		ctx context.Context,
+		deviceID string,
+	) (*model.Vehicle, error)
 }

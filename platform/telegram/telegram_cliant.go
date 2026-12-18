@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"ST/platform/logger"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -10,17 +11,15 @@ import (
 	"net/url"
 	"strings"
 	"time"
-
-	"go.uber.org/zap"
 )
 
 type Telegram struct {
 	api    string
 	client *http.Client
-	log    *zap.Logger
+	log    *logger.Logger
 }
 
-func NewTelegram(botToken string, log *zap.Logger) *Telegram {
+func NewTelegramBot(botToken string, log *logger.Logger) *Telegram {
 	return &Telegram{
 		api: "https://api.telegram.org/bot" + botToken,
 		client: &http.Client{

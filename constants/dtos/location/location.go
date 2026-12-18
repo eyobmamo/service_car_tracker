@@ -3,6 +3,7 @@ package location
 import (
 	"errors"
 	"math"
+	"time"
 )
 
 type UpdateRequest struct {
@@ -80,4 +81,20 @@ func (r UpdateRequest) VehicleID() string {
 
 func finite(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+type UpdateRequestNew struct {
+	Token string  `json:"token"`
+	Lat   float64 `json:"lat"`
+	Lng   float64 `json:"lng"`
+}
+
+type DeviceLocation struct {
+	DeviceID  string    `json:"device_id"`
+	VehicleID string    `json:"vehicleID"`
+	Latitude  float64   `json:"latitude"`
+	Longitude float64   `json:"longitude"`
+	Heading   *float64  `json:"heading"`
+	SpeedKMH  *float64  `json:"speed_kmh"`
+	UpdatedAt time.Time `json:"updated_at"`
 }

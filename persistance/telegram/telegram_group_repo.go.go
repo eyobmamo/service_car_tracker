@@ -1,225 +1,381 @@
-package persistance
+package telegram_group
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	telegramrepo "ST/interface/persistance/telegram_group"
 
-	repositoryport "ST/interface/persistance/telegram_group"
-	telegramservice "ST/interface/service/telegram"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+     constants "ST/constants"
 )
 
-type TelegramGroupRepo struct {
+type GroupRepository struct {
 	db *pgxpool.Pool
 }
 
-var _ repositoryport.GroupRepository = (*TelegramGroupRepo)(nil)
+var _ telegramrepo.TgGroupRepository = (*GroupRepository)(nil)
 
-// NewTelegramGroupRepo creates a Telegram group repository.
-func NewTelegramGroupRepo(
-	db *pgxpool.Pool,
-) *TelegramGroupRepo {
-	if db == nil {
-		return nil
-	}
-
-	return &TelegramGroupRepo{
-		db: db,
-	}
+func NewGroupRepository(db *pgxpool.Pool) *GroupRepository {
+	return &GroupRepository{db: db}
 }
 
-// RegisterGroup registers or updates a Telegram group
-// and assigns it to a vehicle.
-//
-// The operation is transactional because it updates
-// telegram_groups and vehicle_telegram_groups.
-func (r *TelegramGroupRepo) RegisterGroup(
+// CreateGroup creates a Telegram group.
+func (r *GroupRepository) RegisterGroup(
 	ctx context.Context,
-	vehicleID string,
-	chatID string,
+	chatID int64,
 	groupName string,
 ) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
+	query := `
+        INSERT INTO public.telegram_groups (
+            telegram_chat_id,
+            group_name
+        )
+        VALUES ($1, $2)
+    `
 
-	groupName = strings.TrimSpace(groupName)
-
-	if vehicleID == "" {
-		return fmt.Errorf("vehicle ID must be positive")
-	}
-
-	if chatID == "" {
-		return fmt.Errorf("Telegram chat ID is required")
-	}
-
-	if groupName == "" {
-		return fmt.Errorf("Telegram group name is required")
-	}
-
-	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{})
-	if err != nil {
-		return fmt.Errorf("begin Telegram group transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	// Insert the Telegram group or update its existing record.
-	var telegramGroupID int64
-
-	err = tx.QueryRow(
+	_, err := r.db.Exec(
 		ctx,
-		`
-		INSERT INTO telegram_groups (
-			telegram_chat_id,
-			group_name,
-			is_active
-		)
-		VALUES ($1, $2, TRUE)
-		ON CONFLICT (telegram_chat_id)
-		DO UPDATE SET
-			group_name = EXCLUDED.group_name,
-			is_active = TRUE,
-			updated_at = NOW()
-		RETURNING id
-		`,
+		query,
 		chatID,
-		groupName,
-	).Scan(&telegramGroupID)
-
-	if err != nil {
-		return fmt.Errorf("register Telegram group: %w", err)
-	}
-
-	// Assign the Telegram group to the vehicle.
-	// The vehicle_id UNIQUE constraint allows one mapping
-	// per vehicle, so an existing mapping is updated.
-	_, err = tx.Exec(
-		ctx,
-		`
-		INSERT INTO vehicle_telegram_groups (
-			vehicle_id,
-			telegram_group_id,
-			is_active
-		)
-		VALUES ($1, $2, TRUE)
-		ON CONFLICT (vehicle_id)
-		DO UPDATE SET
-			telegram_group_id = EXCLUDED.telegram_group_id,
-			is_active = TRUE,
-			updated_at = NOW()
-		`,
-		vehicleID,
-		telegramGroupID,
+		strings.TrimSpace(groupName),
 	)
-
 	if err != nil {
-		return fmt.Errorf("assign Telegram group to vehicle: %w", err)
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit Telegram group registration: %w", err)
+		return fmt.Errorf("create Telegram group: %w", err)
 	}
 
 	return nil
 }
 
-// GetGroupByVehicleID returns the active Telegram group
-// assigned to a vehicle.
-func (r *TelegramGroupRepo) GetGroupByVehicleID(
+// UpdateGroup updates the Telegram group name.
+func (r *GroupRepository) UpdateGroup(
 	ctx context.Context,
-	vehicleID string,
-) (*telegramservice.Group, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	if vehicleID == "" {
-		return nil, fmt.Errorf("vehicle ID is required")
-	}
-
-	var (
-		chatID    int64
-		groupName string
-	)
-
-	err := r.db.QueryRow(
-		ctx,
-		`
-		SELECT
-			tg.telegram_chat_id,
-			tg.group_name
-		FROM vehicle_telegram_groups AS vtg
-		JOIN telegram_groups AS tg
-			ON tg.id = vtg.telegram_group_id
-		WHERE vtg.vehicle_id = $1
-		  AND vtg.is_active = TRUE
-		  AND tg.is_active = TRUE
-		`,
-		vehicleID,
-	).Scan(
-		&chatID,
-		&groupName,
-	)
-
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, repositoryport.ErrGroupNotFound
-		}
-
-		return nil, fmt.Errorf(
-			"get Telegram group for vehicle %d: %w",
-			vehicleID,
-			err,
-		)
-	}
-
-	return &telegramservice.Group{
-		VehicleID:      vehicleID,
-		TelegramChatID: chatID,
-		GroupName:      groupName,
-	}, nil
-}
-
-// RemoveGroupByVehicleID deactivates the vehicle-to-group mapping.
-// The record is retained for history.
-func (r *TelegramGroupRepo) RemoveGroupByVehicleID(
-	ctx context.Context,
-	vehicleID string,
+	groupID int64,
+	groupName string,
 ) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	if vehicleID == "" {
-		return fmt.Errorf("vehicle ID must be positive")
-	}
+	query := `
+        UPDATE public.telegram_groups
+        SET
+            group_name = $1,
+            updated_at = NOW()
+        WHERE id = $2
+    `
 
 	result, err := r.db.Exec(
 		ctx,
-		`
-		UPDATE vehicle_telegram_groups
-		SET
-			is_active = FALSE,
-			updated_at = NOW()
-		WHERE vehicle_id = $1
-		  AND is_active = TRUE
-		`,
-		vehicleID,
+		query,
+		strings.TrimSpace(groupName),
+		groupID,
+	)
+	if err != nil {
+		return fmt.Errorf("update Telegram group: %w", err)
+	}
+
+	return checkRowsAffected(result, "Telegram group")
+}
+
+// GetGroupByID retrieves a Telegram group by internal ID.
+func (r *GroupRepository) GetGroupByID(
+	ctx context.Context,
+	groupID int64,
+) (*telegramrepo.Group, error) {
+	query := `
+        SELECT
+            id,
+            telegram_chat_id,
+            group_name,
+            is_active,
+            created_at,
+            updated_at
+        FROM public.telegram_groups
+        WHERE id = $1
+    `
+
+	var group telegramrepo.Group
+
+	err := r.db.QueryRow(
+		ctx,
+		query,
+		groupID,
+	).Scan(
+		&group.ID,
+		&group.TelegramChatID,
+		&group.GroupName,
+		&group.IsActive,
+		&group.CreatedAt,
+		&group.UpdatedAt,
 	)
 
 	if err != nil {
-		return fmt.Errorf(
-			"remove Telegram group mapping for vehicle %d: %w",
-			vehicleID,
-			err,
-		)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("Telegram group not found: %w", err)
+		}
+
+		return nil, fmt.Errorf("get Telegram group: %w", err)
 	}
 
+	return &group, nil
+}
+
+// ListGroups retrieves Telegram groups with search,
+// status filtering and pagination.
+// func (r *GroupRepository) ListGroups(
+// 	ctx context.Context,
+// 	filter constants.FilterParam,
+// ) ([]telegramrepo.Group, int64, error) {
+// 	search := strings.TrimSpace(filter.Search)
+
+// 	query := `
+//         SELECT
+//             id,
+//             telegram_chat_id,
+//             group_name,
+//             is_active,
+//             created_at,
+//             updated_at
+//         FROM public.telegram_groups
+//         WHERE
+//             (
+//                 $1 = ''
+//                 OR group_name ILIKE '%' || $1 || '%'
+//                 OR telegram_chat_id::TEXT ILIKE '%' || $1 || '%'
+//             )
+//             AND ($2::BOOLEAN IS NULL OR is_active = $2)
+//         ORDER BY created_at DESC, id DESC
+//         LIMIT $3 OFFSET $4
+//     `
+
+// 	rows, err := r.db.Query(
+// 		ctx,
+// 		query,
+// 		search,
+// 		filter.Status,
+// 		filter.Limit,
+// 		filter.Offset,
+// 	)
+// 	if err != nil {
+// 		return nil, 0, fmt.Errorf("list Telegram groups: %w", err)
+// 	}
+// 	defer rows.Close()
+
+// 	groups := make([]telegramrepo.Group, 0)
+
+// 	for rows.Next() {
+// 		var group telegramrepo.Group
+
+// 		if err := rows.Scan(
+// 			&group.ID,
+// 			&group.TelegramChatID,
+// 			&group.GroupName,
+// 			&group.IsActive,
+// 			&group.CreatedAt,
+// 			&group.UpdatedAt,
+// 		); err != nil {
+// 			return nil, 0, fmt.Errorf("scan Telegram group: %w", err)
+// 		}
+
+// 		groups = append(groups, group)
+// 	}
+
+// 	if err := rows.Err(); err != nil {
+// 		return nil, 0, fmt.Errorf("iterate Telegram groups: %w", err)
+// 	}
+
+// 	countQuery := `
+//         SELECT COUNT(*)
+//         FROM public.telegram_groups
+//         WHERE
+//             (
+//                 $1 = ''
+//                 OR group_name ILIKE '%' || $1 || '%'
+//                 OR telegram_chat_id::TEXT ILIKE '%' || $1 || '%'
+//             )
+//             AND ($2::BOOLEAN IS NULL OR is_active = $2)
+//     `
+
+// 	var total int64
+
+// 	err = r.db.QueryRow(
+// 		ctx,
+// 		countQuery,
+// 		search,
+// 		filter.Status,
+// 	).Scan(&total)
+
+// 	if err != nil {
+// 		return nil, 0, fmt.Errorf("count Telegram groups: %w", err)
+// 	}
+
+// 	return groups, total, nil
+// }
+
+func (r *GroupRepository) ListGroups(
+	ctx context.Context,
+	filter constants.FilterParam,
+) ([]telegramrepo.Group, int64, error) {
+	search := strings.TrimSpace(filter.Search)
+	isActive := parseActiveFilter(filter.Filter)
+
+	limit := filter.PerPage
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	page := filter.Page
+	if page <= 0 {
+		page = 1
+	}
+	offset := (page - 1) * limit
+
+	const whereClause = `
+		WHERE
+			(
+				$1 = ''
+				OR group_name ILIKE '%' || $1 || '%'
+				OR telegram_chat_id::TEXT ILIKE '%' || $1 || '%'
+			)
+			AND ($2::BOOLEAN IS NULL OR is_active = $2)
+	`
+
+	query := `
+		SELECT
+			id,
+			telegram_chat_id,
+			group_name,
+			is_active,
+			created_at,
+			updated_at
+		FROM public.telegram_groups
+	` + whereClause + `
+		ORDER BY created_at DESC, id DESC
+		LIMIT $3 OFFSET $4
+	`
+
+	rows, err := r.db.Query(ctx, query, search, isActive, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list Telegram groups: %w", err)
+	}
+	defer rows.Close()
+
+	groups := make([]telegramrepo.Group, 0)
+	for rows.Next() {
+		var group telegramrepo.Group
+		if err := rows.Scan(
+			&group.ID,
+			&group.TelegramChatID,
+			&group.GroupName,
+			&group.IsActive,
+			&group.CreatedAt,
+			&group.UpdatedAt,
+		); err != nil {
+			return nil, 0, fmt.Errorf("scan Telegram group: %w", err)
+		}
+		groups = append(groups, group)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate Telegram groups: %w", err)
+	}
+
+	countQuery := `SELECT COUNT(*) FROM public.telegram_groups ` + whereClause
+
+	var total int64
+	if err := r.db.QueryRow(ctx, countQuery, search, isActive).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count Telegram groups: %w", err)
+	}
+
+	return groups, total, nil
+}
+
+// DeleteGroup deletes a Telegram group.
+func (r *GroupRepository) DeleteGroup(
+	ctx context.Context,
+	groupID int64,
+) error {
+	query := `
+        DELETE FROM public.telegram_groups
+        WHERE id = $1
+    `
+
+	result, err := r.db.Exec(ctx, query, groupID)
+	if err != nil {
+		return fmt.Errorf("delete Telegram group: %w", err)
+	}
+
+	return checkRowsAffected(result, "Telegram group")
+}
+
+// SetGroupStatus enables or disables a Telegram group.
+func (r *GroupRepository) SetGroupStatus(
+	ctx context.Context,
+	groupID int64,
+	isActive bool,
+) error {
+	query := `
+        UPDATE public.telegram_groups
+        SET
+            is_active = $1,
+            updated_at = NOW()
+        WHERE id = $2
+    `
+
+	result, err := r.db.Exec(
+		ctx,
+		query,
+		isActive,
+		groupID,
+	)
+	if err != nil {
+		return fmt.Errorf("update Telegram group status: %w", err)
+	}
+
+	return checkRowsAffected(result, "Telegram group")
+}
+
+func checkRowsAffected(
+	result pgconn.CommandTag,
+	resource string,
+) error {
 	if result.RowsAffected() == 0 {
-		return repositoryport.ErrGroupNotFound
+		return fmt.Errorf("%s not found", resource)
+	}
+
+	return nil
+}
+
+func parseActiveFilter(filters map[string]interface{}) *bool {
+	if len(filters) == 0 {
+		return nil
+	}
+
+	for _, key := range []string{"is_active", "isActive", "status"} {
+		val, ok := filters[key]
+		if !ok || val == nil {
+			continue
+		}
+
+		switch v := val.(type) {
+		case bool:
+			return &v
+		case *bool:
+			return v
+		case string:
+			switch strings.ToLower(strings.TrimSpace(v)) {
+			case "true", "active", "enabled", "1":
+				b := true
+				return &b
+			case "false", "inactive", "disabled", "0":
+				b := false
+				return &b
+			}
+		}
 	}
 
 	return nil

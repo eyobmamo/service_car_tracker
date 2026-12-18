@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -15,19 +16,21 @@ import (
 	locationdto "ST/constants/dtos/location"
 	locationport "ST/interface/handler/location"
 	locationservice "ST/interface/service/location"
+	trackingservice "ST/interface/service/location"
 	telegramservice "ST/interface/service/telegram"
+	"ST/platform/logger"
 	"ST/service"
 
 	"go.uber.org/zap"
 )
 
-//go:embed map.html
 var mapFiles embed.FS
 
 type Handler struct {
 	tracker        locationservice.LocationTracker
 	locationSender telegramservice.GroupService
-	log            *zap.Logger
+	trackerService trackingservice.LocationTracker
+	log            logger.Logger
 }
 
 var _ locationport.LocationPortHandler = (*Handler)(nil)
@@ -38,14 +41,14 @@ type APIResponse struct {
 	Data    any    `json:"data,omitempty"`
 }
 
-func New(
+func NewTrackingHandler(
 	tracker locationservice.LocationTracker,
 	locationSender telegramservice.GroupService,
-	log *zap.Logger,
+	log logger.Logger,
 ) *Handler {
-	if log == nil {
-		log = zap.NewNop()
-	}
+	// if log == nil {
+	// 	log = logger.NewNop()
+	// }
 
 	return &Handler{
 		tracker:        tracker,
@@ -171,16 +174,15 @@ func (h *Handler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
 
 	// Telegram errors are logged but do not reject a saved GPS update.
 	if !skipped && h.locationSender != nil {
-		message := h.buildLocationMessage(in, latitude, longitude)
+		// message := h.buildLocationMessage(in, latitude, longitude)
 
-		if err := h.locationSender.SendVehicleLocation(
+		if _, err := h.trackerService.UpdateLocation(
 			r.Context(),
 			vehicleID,
 			latitude,
 			longitude,
-			message,
 		); err != nil {
-			h.log.Warn(
+			h.log.Warn(r.Context(),
 				"failed to send vehicle location to Telegram",
 				zap.String("vehicle_id", vehicleID),
 				zap.Error(err),
@@ -301,6 +303,7 @@ func (h *Handler) fail(w http.ResponseWriter, err error) {
 	}
 
 	h.log.Error(
+		context.Background(),
 		"location handler error",
 		zap.Error(err),
 		zap.Int("status", status),
@@ -328,7 +331,7 @@ func (h *Handler) writeJSON(
 	w.WriteHeader(status)
 
 	if err := json.NewEncoder(w).Encode(data); err != nil {
-		h.log.Error("failed to encode response", zap.Error(err))
+		h.log.Error(context.Background(), "failed to encode response", zap.Error(err))
 	}
 }
 
